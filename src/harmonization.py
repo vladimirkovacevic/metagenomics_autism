@@ -55,7 +55,7 @@ ROOT = os.path.dirname(HERE)
 DATA = os.path.join(ROOT, "data")
 
 BRACKEN_TSV = os.path.join(DATA, "merged_bracken.tsv")
-CLINICAL_SAV = os.path.join(DATA, "clinical_reduced.sav")
+CLINICAL_FILE = os.path.join(DATA, "clinical_reduced.xlsx")
 MAPPING_XLSX = os.path.join(DATA, "Sifrarnik_kakice.xlsx")
 METAB_DIR = os.path.join(DATA, "metabolomics_raw_data")
 
@@ -66,7 +66,7 @@ OUT_CLINICAL_FULL = os.path.join(DATA, "clinical_full.tsv")  # raw SPSS -> TSV
 OUT_REPORT_PDF = os.path.join(DATA, "harmonization_report.pdf")
 
 BRACKEN_FRAC_SUFFIX = ".bracken_frac"
-CLINICAL_ID_COL = "Šifra"
+CLINICAL_ID_COL = "v1"   # Šifra clinical code column in clinical_reduced.xlsx
 METAB_FILE_KIND = "pathabundance"  # which HUMAnN file type feeds metabolomics
 
 # --------------------------------------------------------------------------- #
@@ -113,6 +113,9 @@ class Provenance:
 
 PROV = Provenance()
 
+# Novogen ID -> workbook covariate fallback {uzrast (age), pol (sex)}; filled by load_mapping().
+MAP_AUX: dict[str, dict] = {}
+
 
 # --------------------------------------------------------------------------- #
 # Helpers
@@ -130,7 +133,9 @@ def normalize_code(value) -> str | None:
     if value is None:
         return None
     text = str(value).strip().lower()
-    m = re.search(r"(ka|kk)\s*0*(\d+)", text)
+    # allow an optional separator (space/hyphen) between the ka/kk prefix and the
+    # number, e.g. "2024-KK-231" == "2024-kk231"
+    m = re.search(r"(ka|kk)[\s\-]*0*(\d+)", text)
     if not m:
         return None
     return f"{m.group(1)}{int(m.group(2))}"
@@ -179,8 +184,9 @@ def convert_clinical() -> pd.DataFrame:
 
     Returns the full clinical table with an extra ``_code_norm`` column.
     """
-    log.info("[clinical] reading SPSS file %s", os.path.relpath(CLINICAL_SAV, ROOT))
-    df, _meta = pyreadstat.read_sav(CLINICAL_SAV)
+    log.info("[clinical] reading clinical file %s", os.path.relpath(CLINICAL_FILE, ROOT))
+    df = pd.read_excel(CLINICAL_FILE, sheet_name=0)
+    df = df.drop(columns=[c for c in ("v2", "v3") if c in df.columns])  # empty spare columns
     df["_code_norm"] = df[CLINICAL_ID_COL].map(normalize_code)
 
     df.to_csv(OUT_CLINICAL_FULL, sep="\t", index=False)
@@ -234,19 +240,30 @@ def load_mapping() -> dict[str, str]:
 
     mapping: dict[str, str] = {}
     n_rows = 0
+    pol_col = "Pol (1 - muški. 2 - ženski)"
     for sheet_name, sheet in sheets.items():
         for _, row in sheet.iterrows():
             n_rows += 1
             novogen = str(row["Novogen"]).strip()
             if not re.fullmatch(r"[AK]\d+", novogen, flags=re.IGNORECASE):
                 continue  # skip blank / malformed Novogen IDs
+            nov = novogen.upper()
+            # workbook Uzrast (age) + Pol (sex) — fallback covariate source.
+            # Uzrast may carry a note (e.g. "7 umesto 8" = "7 instead of 8"); take
+            # the first integer.
+            uz_m = re.search(r"\d+", str(row.get("Uzrast")))
+            MAP_AUX[nov] = {
+                "uzrast": float(uz_m.group()) if uz_m else float("nan"),
+                "pol": pd.to_numeric(row.get(pol_col), errors="coerce"),
+            }
             code = normalize_code(row["Sifra uzorka (klinicki podaci)"])
             if code is None:
                 continue
-            mapping[novogen.upper()] = code
+            mapping[nov] = code
 
     PROV.n_mapping_rows = n_rows
-    log.info("[mapping] %d usable Novogen->clinical links", len(mapping))
+    log.info("[mapping] %d usable Novogen->clinical links (+%d with workbook Uzrast/Pol)",
+             len(mapping), len(MAP_AUX))
     return mapping
 
 
@@ -300,52 +317,70 @@ def harmonize(
     clinical: pd.DataFrame,
     mapping: dict[str, str],
 ):
-    """Reduce all three datasets to the common sample set, identically ordered.
+    """Build the harmonized cohort as the full metagenomics∩metabolomics sample
+    set (these share identical IDs), with clinical data left-joined as an overlay.
 
     The canonical order is the Bracken column order (``meta_g.index``), filtered
-    to samples that are present in *all* of: metagenomics, metabolomics, and
-    (via the mapping) clinical.
+    to samples also present in metabolomics — i.e. the complete omics cohort.
+    Clinical records are attached where a Novogen→Šifra→clinical link exists;
+    samples without a clinical record are KEPT (group is known from the ID) with
+    clinical fields left as NaN. This maximises the omics cohort so group-level
+    analyses (diversity, PERMANOVA, MOFA, DIABLO, SNF) use all samples;
+    covariate-adjusted models naturally use only complete-covariate cases.
     """
-    clinical_by_code = clinical.set_index("_code_norm")
+    clinical_by_code = clinical.drop_duplicates("_code_norm").set_index("_code_norm")
     available_codes = set(clinical_by_code.index)
-
-    # Novogen IDs that can be linked to an actual clinical record
-    novogen_with_clinical = {
-        nov for nov, code in mapping.items() if code in available_codes
-    }
+    novogen_with_clinical = {nov for nov, code in mapping.items() if code in available_codes}
     PROV.n_novogen_with_clinical = len(novogen_with_clinical)
 
-    bracken_order = list(meta_g.index)  # canonical order
     metab_set = set(meta_b.index)
-
-    common, dropped = [], []
-    for nov in bracken_order:
-        if nov in metab_set and nov in novogen_with_clinical:
-            common.append(nov)
-        else:
-            dropped.append(nov)
-
-    PROV.dropped_no_clinical = [
-        nov for nov in dropped if nov not in novogen_with_clinical
-    ]
+    common = [nov for nov in meta_g.index if nov in metab_set]  # full omics cohort
+    no_clin = [nov for nov in common if nov not in novogen_with_clinical]
+    PROV.dropped_no_clinical = no_clin
     PROV.n_final = len(common)
-    log.info(
-        "[harmonize] common samples: %d (dropped %d lacking clinical/metabolomics)",
-        len(common),
-        len(dropped),
-    )
+    log.info("[harmonize] omics cohort: %d samples (metagenomics∩metabolomics); "
+             "%d have clinical data, %d lack it (kept, clinical=NaN)",
+             len(common), len(common) - len(no_clin), len(no_clin))
 
     # ----- align the three matrices to `common`, in identical order -----
     mg = meta_g.loc[common]
-
     mb = meta_b.loc[common]
 
-    # clinical: map each Novogen ID -> its clinical code -> clinical row
-    clin_rows = clinical_by_code.loc[[mapping[nov] for nov in common]].copy()
-    clin_rows.insert(0, "sample_id", common)
-    clin_rows.insert(1, "group", [novogen_group(n) for n in common])
-    clin_rows = clin_rows.set_index("sample_id")
-    clin_rows = clin_rows.drop(columns=["_code_norm"], errors="ignore")
+    # clinical overlay: one row per omics sample; NaN when no clinical record
+    clin_cols = [c for c in clinical.columns if c != "_code_norm"]
+    rows = []
+    for nov in common:
+        code = mapping.get(nov)
+        if code is not None and code in available_codes:
+            rows.append(clinical_by_code.loc[code, clin_cols])
+        else:
+            rows.append(pd.Series(index=clin_cols, dtype=object))
+    clin_rows = pd.DataFrame(rows)
+    clin_rows.index = common
+    clin_rows.insert(0, "group", [novogen_group(n) for n in common])
+    clin_rows.index.name = "sample_id"
+
+    # ----- backfill age (birth year) and sex from the Sifrarnik workbook -----
+    # Uzrast (age at collection) and Pol (sex) are available in the mapping
+    # workbook for samples whose clinical birth-year/sex is blank; Uzrast tracks
+    # the birth-year-derived age (r=0.97), so it is a sound covariate fallback.
+    yr = pd.to_numeric(clin_rows["godina_rodjenja_deteta"], errors="coerce") \
+        if "godina_rodjenja_deteta" in clin_rows else pd.Series(index=common, dtype=float)
+    sx = pd.to_numeric(clin_rows["pol_deteta_ispitanika"], errors="coerce") \
+        if "pol_deteta_ispitanika" in clin_rows else pd.Series(index=common, dtype=float)
+    n_age_bf = n_sex_bf = 0
+    for nov in common:
+        aux = MAP_AUX.get(nov, {})
+        if pd.isna(yr.get(nov)) and pd.notna(aux.get("uzrast")):
+            clin_rows.loc[nov, "godina_rodjenja_deteta"] = 2024 - float(aux["uzrast"])
+            n_age_bf += 1
+        if pd.isna(sx.get(nov)) and pd.notna(aux.get("pol")):
+            clin_rows.loc[nov, "pol_deteta_ispitanika"] = float(aux["pol"])
+            n_sex_bf += 1
+    clin_rows["age_from_workbook"] = [pd.isna(yr.get(n)) and pd.notna(MAP_AUX.get(n, {}).get("uzrast"))
+                                      for n in common]
+    log.info("[harmonize] backfilled age from workbook Uzrast for %d samples, sex from Pol for %d",
+             n_age_bf, n_sex_bf)
 
     PROV.n_clinical_vars = clin_rows.shape[1]
     PROV.n_autism = sum(1 for n in common if novogen_group(n) == "autism")

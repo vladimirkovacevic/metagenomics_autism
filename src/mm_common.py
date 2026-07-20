@@ -278,7 +278,7 @@ def classify_clinical_columns(clinical: pd.DataFrame):
 
     continuous, categorical, dropped = [], [], {}
     for i, c in enumerate(cols):
-        if c in ("group", "sex", "age", "_code_norm", "Šifra", BIRTH_YEAR_COL):
+        if c in ("group", "sex", "age", "_code_norm", "Šifra", "v1", "v2", "v3", BIRTH_YEAR_COL):
             continue
         if i in excluded_positions:
             dropped[c] = "raw SSDS/SDQ item (excluded by plan)"

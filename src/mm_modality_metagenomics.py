@@ -220,6 +220,80 @@ def main():
         fig.colorbar(im, ax=ax, shrink=0.5, label="CLR coef")
         fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_stratified.png"), dpi=150); plt.close(fig)
 
+    # ===== within-CONTROL age-group taxon changes (developmental reference) ===== #
+    # In neurotypical controls, which taxa shift across 0-7 / 8-12 / 13+? This maps
+    # the normal age trajectory of the gut microbiome (PLAN_MM.md §4.1).
+    from scipy.stats import kruskal
+    from statsmodels.stats.multitest import multipletests
+    ctrl_by_ag = {agl: [s for s in cov_ag.index[cov_ag.age_group == agl] if group.get(s) == "control"]
+                  for agl in AGES}
+    log.info("control samples per age group: %s", {a: len(ix) for a, ix in ctrl_by_ag.items()})
+    crows = []
+    for taxon in mg_clr.columns:
+        vals = [mg_clr.loc[ctrl_by_ag[agl], taxon].dropna() for agl in AGES]
+        if all(len(v) >= 5 for v in vals):
+            try:
+                H, p = kruskal(*vals)
+            except ValueError:
+                continue
+            crows.append({"taxon": taxon, "H": H, "pval": p,
+                          **{agl: float(v.mean()) for agl, v in zip(AGES, vals)}})
+    cad = pd.DataFrame(crows)
+    if not cad.empty:
+        cad["qval"] = multipletests(cad["pval"], method="fdr_bh")[1]
+        cad = cad.sort_values("qval")
+        cad.to_csv(os.path.join(OUT, "control_age_taxa.csv"), index=False)
+        n_cad = int((cad["qval"] < 0.05).sum())
+        log.info("within-control taxa varying with age group (Kruskal-Wallis, q<0.05): %d", n_cad)
+        top = cad.head(25)
+        mat = top[AGES].to_numpy(dtype=float)
+        z = (mat - mat.mean(1, keepdims=True)) / (mat.std(1, keepdims=True) + 1e-9)
+        fig, ax = plt.subplots(figsize=(6, max(4, 0.32 * len(top))))
+        im = ax.imshow(z, cmap="RdBu_r", vmin=-1.5, vmax=1.5, aspect="auto")
+        ax.set_xticks(range(len(AGES))); ax.set_xticklabels(AGES)
+        ax.set_yticks(range(len(top)))
+        ax.set_yticklabels([f"{'* ' if q < 0.05 else ''}{t[:38]}"
+                            for t, q in zip(top["taxon"], top["qval"])], fontsize=6)
+        ax.set_xlabel("control age group")
+        ax.set_title(f"Controls: taxa changing with age (top {len(top)} by Kruskal-Wallis)\n"
+                     f"z-scored mean CLR across age groups; * q<0.05 ({n_cad} sig)", fontsize=9)
+        fig.colorbar(im, ax=ax, shrink=0.5, label="z(mean CLR)")
+        fig.tight_layout(); fig.savefig(os.path.join(OUT, "control_age_taxa.png"), dpi=150); plt.close(fig)
+
+    # ---- pairwise between-age-group comparisons within controls (significance) ---- #
+    from itertools import combinations
+    pair_res, pair_counts = [], {}
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4.4))
+    for ax, (g1, g2) in zip(axes, combinations(AGES, 2)):
+        i1, i2 = ctrl_by_ag[g1], ctrl_by_ag[g2]
+        rows = []
+        for taxon in mg_clr.columns:
+            a = mg_clr.loc[i1, taxon].dropna(); b = mg_clr.loc[i2, taxon].dropna()
+            if len(a) >= 5 and len(b) >= 5:
+                try:
+                    p = mannwhitneyu(a, b, alternative="two-sided").pvalue
+                except ValueError:
+                    continue
+                rows.append({"taxon": taxon, "comparison": f"{g1}_vs_{g2}",
+                             "diff": float(b.mean() - a.mean()), "pval": p})
+        rp = pd.DataFrame(rows)
+        if rp.empty:
+            ax.axis("off"); continue
+        rp["qval"] = multipletests(rp["pval"], method="fdr_bh")[1]
+        pair_res.append(rp)
+        nsig = int((rp["qval"] < 0.05).sum()); pair_counts[f"{g1} vs {g2}"] = nsig
+        colors = [C.sig_color(d, q) for d, q in zip(rp["diff"], rp["qval"])]
+        ax.scatter(rp["diff"], -np.log10(rp["qval"].clip(lower=1e-300)), s=14,
+                   c=colors, alpha=0.8, edgecolors="none")
+        ax.axhline(-np.log10(0.05), ls="--", c="k", lw=0.8)
+        ax.set_xlabel(f"mean CLR diff ({g2} − {g1})"); ax.set_ylabel("-log10(q)")
+        ax.set_title(f"{g1} vs {g2}  ({nsig} sig q<0.05)", fontsize=9)
+    fig.suptitle("Controls: pairwise between-age-group differential abundance (Mann-Whitney, BH-FDR)")
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "control_age_pairwise.png"), dpi=140); plt.close(fig)
+    if pair_res:
+        pd.concat(pair_res).to_csv(os.path.join(OUT, "control_age_pairwise.csv"), index=False)
+    log.info("within-control pairwise age comparisons (sig q<0.05): %s", pair_counts)
+
     log.info("metagenomics analysis complete -> %s", os.path.relpath(OUT, C.ROOT))
 
 

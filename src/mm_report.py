@@ -171,6 +171,17 @@ def main():
     pw_perm_ag = read_csv(R("metabolomics", "pw_permanova_by_agegroup.csv"))
     mofa_ag = read_csv(R("integration", "mofa", "mofa_agegroup_assoc.csv"))
     diablo_ag = read_csv(R("integration", "diablo", "diablo_agegroup_perf.csv"))
+    cad = read_csv(R("metagenomics", "control_age_taxa.csv"))
+    n_cad = int((cad["qval"] < 0.05).sum()) if cad is not None else 0
+
+    def _val(df, gcol, gval, col):
+        try:
+            return float(df.set_index(gcol).loc[gval, col])
+        except Exception:
+            return float("nan")
+    p_diablo_812 = _val(diablo_ag, "age_group", "8-12", "perm_p")
+    p_metag_812 = _val(perm_ag, "age_group", "8-12", "Aitchison_p")
+    p_func_07 = _val(pw_perm_ag, "age_group", "0-7", "PERMANOVA_p")
     patric = read_csv(R("metagenomics", "pathogen_validation.csv"))
     n_patric_conf = int((patric["patric_status"] == "PATRIC disease-confirmed").sum()) if patric is not None else 0
     n_flag_conf = int(((patric["is_pathogen"]) & (patric["patric_status"] == "PATRIC disease-confirmed")).sum()) if patric is not None else 0
@@ -225,6 +236,7 @@ def main():
             "  Fig 8-9 DIABLO | Fig 10 SNF / concordance / differential network",
             "  Fig 11-13 Age-group-specific HUMAnN, MOFA2 & DIABLO",
             "  Fig 14 Pathogen validation against PATRIC/BV-BRC",
+            "  Fig 15 Within-control developmental taxa | Fig 16 Autism-only MOFA2",
             "",
             "COLOR SCHEME",
             "  autism #3287be / control #ff7d55; up #d7191c, down #2c7bb6, n.s. #B0B0B0",
@@ -478,6 +490,36 @@ def main():
             "unresolved rare 'sp.' strains, so PATRIC both removes false positives and recovers true "
             "pathogens the genus heuristic missed."))
 
+        # ---------- Figure 15 — within-control age-group taxa ---------- #
+        cap = read_csv(R("metagenomics", "control_age_pairwise.csv"))
+        pair_txt = ""
+        if cap is not None:
+            pair_txt = "; ".join(
+                f"{c.replace('_vs_',' vs ')}: {int((g['qval'] < 0.05).sum())} sig"
+                for c, g in cap.groupby("comparison"))
+        figure_page(pdf, "Figure 15 | Developmental taxon changes within controls", [
+            (R("metagenomics", "control_age_taxa.png"), "a"),
+            (R("metagenomics", "control_age_pairwise.png"), "b"),
+        ], ncols=1, bottom=0.13, caption=(
+            "Neurotypical (control-only) age trajectory of the gut microbiome. (a) Top taxa by omnibus "
+            "Kruskal-Wallis across the three age groups (z-scored mean CLR; * q<0.05); "
+            f"{n_cad} significant after FDR. (b) Pairwise between-age-group differential abundance "
+            "(Mann-Whitney per taxon, BH-FDR within each contrast); volcanoes for 0-7 vs 8-12, 8-12 vs 13+ "
+            f"and 0-7 vs 13+ (red up in the older band, blue down, grey n.s.). Significant taxa per "
+            f"contrast: {pair_txt or 'n/a'}. At these stratum sizes the control microbiome shows no strong "
+            "single-species age signal, so ASD group differences are not explained by a dominant "
+            "developmental taxon trajectory."))
+
+        # ---------- Figure 16 — autism-only MOFA2 ---------- #
+        figure_page(pdf, "Figure 16 | Autism-only MOFA2 (factor–symptom structure)", [
+            (R("integration", "mofa", "mofa_autism.png"), "a"),
+        ], ncols=1, bottom=0.14, caption=(
+            "MOFA2 retrained on the autism samples only (two CLR omics blocks). Left: variance explained "
+            "per factor per view. Right: Spearman correlation of each latent factor with age, sex and the "
+            "ASD symptom scores (SSDS/SDQ/GIRBI), which are available only within autism — this is the "
+            "meaningful within-group use of the scores, linking multi-omic factors to symptom dimensions "
+            "(group-prediction outputs are omitted as the subset is single-class)."))
+
         # ---------- 10. synthesis ---------- #
         text_page(pdf, "Synthesis & conclusions", [
             "CONVERGENT SIGNAL",
@@ -498,8 +540,9 @@ def main():
             f"    childhood (8-12); group×age interaction significant for {n_int_mg} taxa,",
             "    so the ASD effect is age-consistent in direction, stage-varying in size.",
             "  * Per-age-group integration: DIABLO multi-omic separation is significant in",
-            "    8-12 (permutation p=0.015), a trend at 13+; HUMAnN function instead differs",
-            "    most at 0-7 (PERMANOVA p=0.011) — taxonomy and function peak at different ages.",
+            f"    8-12 (permutation p={p_diablo_812:.3f}); taxonomic PERMANOVA at 8-12 p={p_metag_812:.3f}",
+            f"    (borderline). HUMAnN function instead differs most at 0-7 (PERMANOVA p={p_func_07:.3f})",
+            "    — taxonomy and function peak at different developmental ages.",
             "",
             "ROBUSTNESS",
             "  * All differential results age/sex-adjusted and FDR-controlled; groups",

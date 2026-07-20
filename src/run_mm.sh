@@ -16,7 +16,8 @@ echo "[7/13]  clinical";                      $PY src/mm_modality_clinical.py
 echo "[8/13]  MOFA2 + XGBoost";               $PY src/mm_integration_mofa.py
 echo "[9/13]  DIABLO (R)";                    Rscript src/mm_integration_diablo.R
 echo "[10/13] SNF + concordance + netdiff";  $PY src/mm_integration_snf_concordance.py
-echo "[11/13] MOFA per age group";           $PY src/mm_integration_mofa_agegroups.py
-echo "[12/13] DIABLO per age group (R)";     Rscript src/mm_integration_diablo_agegroups.R
-echo "[13/13] final PDF report";             $PY src/mm_report.py
+echo "[11/14] MOFA per age group";           $PY src/mm_integration_mofa_agegroups.py
+echo "[12/14] MOFA autism-only";             $PY src/mm_integration_mofa_autism.py
+echo "[13/14] DIABLO per age group (R)";     Rscript src/mm_integration_diablo_agegroups.R
+echo "[14/14] final PDF report";             $PY src/mm_report.py
 echo "Done -> data/multiomics_report.pdf"
