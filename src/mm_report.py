@@ -558,9 +558,86 @@ def main():
             "",
             "RECOMMENDED NEXT STEPS",
             "  * Confirm the PATRIC-validated pathogens (C. difficile, S. pneumoniae,",
-            "    C. perfringens, C. jejuni, E. coli) by qPCR/culture; collect control",
+            "    C. perfringens, S. mutans, B. dentium) by qPCR/culture; collect control",
             "    questionnaires for 3-block integration; verify K19/K23 ages at source.",
         ])
+
+        # ============ APPENDIX: ASD-only 3-block MOFA2 (all modalities) ============ #
+        r2 = read_csv(R("integration", "mofa", "mofa_asd3_variance.csv"), index_col=0)
+        facs = list(r2.columns) if r2 is not None else []
+        tot = r2.sum(axis=1).round(1).to_dict() if r2 is not None else {}
+        text_page(pdf, "Appendix — ASD-only 3-block MOFA2 (metagenomics + pathways + clinical)", [
+            "A separate MOFA2 model was trained on the AUTISM samples only (n=99),",
+            "now integrating ALL THREE modalities as blocks:",
+            "  * metagenomics (250 taxa, CLR)",
+            "  * functional pathways (441 pathways, CLR)",
+            "  * clinical symptom scores (22 SSDS/SDQ/GIRBI dimensions)",
+            "mofapy2 natively handles the ~17% missing entries in the clinical block.",
+            "",
+            "HOW TO READ THESE PAGES",
+            "  * MOFA factors are latent axes of variation shared across the blocks.",
+            "  * 'Importance' of a factor = the % variance it explains in each view",
+            "    (next page). A factor loading on >1 view is a shared multi-omic axis;",
+            "    one loading on a single view is modality-specific.",
+            "  * Feature 'importances' = the factor weights: for every factor we show",
+            "    the top-weighted taxa and pathways and all 22 clinical scores (one",
+            "    page per factor). Sign = direction along the factor (red +, blue −).",
+            "",
+            f"TOTAL VARIANCE EXPLAINED PER VIEW: " +
+            ", ".join(f"{k} {v}%" for k, v in tot.items()),
+            "NOTE: the clinical block is small (22 features) so its % variance is high;",
+            "compare factors WITHIN a view, not across views.",
+        ])
+
+        figure_page(pdf, "Appendix Fig A1 | ASD 3-block MOFA — factor importance (variance explained)", [
+            (R("integration", "mofa", "mofa_asd3_variance.png"), "a"),
+        ], ncols=1, bottom=0.30, caption=(
+            "Percent variance each MOFA factor explains in each of the three views (left; the factor "
+            "importance) and per-view totals (right). Factors with non-trivial variance in BOTH an omics "
+            "view AND the clinical view are candidate microbiome/function↔symptom axes; factors confined to "
+            "one view capture modality-specific structure. Read together with the per-factor weight pages "
+            "(A3+) which name the features driving each factor."))
+
+        figure_page(pdf, "Appendix Fig A2 | ASD 3-block MOFA — factor vs covariates & symptom scores", [
+            (R("integration", "mofa", "mofa_asd3_association.png"), "a"),
+        ], ncols=1, bottom=0.24, caption=(
+            "Spearman correlation of each factor with age, sex and every ASD symptom score "
+            "(SSDS/SDQ/GIRBI). This identifies which latent axis tracks which clinical dimension. Because "
+            "the symptom scores are themselves a block in this model, factor–score correlations are partly "
+            "by construction; age and sex are external and thus the informative confound checks — a factor "
+            "correlating with age/sex is a nuisance axis rather than a symptom axis."))
+
+        for i, fac in enumerate(facs, 1):
+            pv = "; ".join(f"{v} {r2.loc[v, fac]:.1f}%" for v in r2.index)
+            figure_page(pdf, f"Appendix Fig A{i+2} | ASD 3-block MOFA — {fac} feature importances", [
+                (R("integration", "mofa", f"mofa_asd3_weights_{fac}.png"), "a"),
+            ], ncols=1, bottom=0.20, caption=(
+                f"Feature importances (MOFA weights) for {fac} in each view (variance explained: {pv}). "
+                "Left: top ±10 taxa; middle: top ±10 pathways; right: all 22 clinical symptom scores. "
+                "A large-magnitude weight means the feature strongly defines this factor; the sign gives its "
+                "direction along the axis (red = positive, blue = negative). Where a factor carries weight in "
+                "an omics view AND specific symptom scores, those features co-vary with that symptom "
+                "dimension across the autism cohort. Factors explaining little omics variance (see A1) are "
+                "shown for completeness but should be interpreted cautiously."))
+
+        # ============ APPENDIX: overlap with published ASD taxa ============ #
+        ov = read_csv(R("metagenomics", "taxa_overlap.csv"))
+        ov_txt = ""
+        if ov is not None:
+            d = dict(zip(ov["overlap"], ov["members"].fillna("")))
+            ov_txt = (f"All three: {d.get('A∩B∩C','') or 'none'}. "
+                      f"CLR-LM∩paper: {d.get('A∩B','')}. paper∩DESeq2: {d.get('B∩C','')}.")
+        figure_page(pdf, "Appendix Fig B | Overlap of ASD-associated taxa with the literature", [
+            (R("metagenomics", "taxa_overlap_venn.png"), "a"),
+        ], ncols=1, bottom=0.16, caption=(
+            "Three-set comparison of ASD-associated taxa: our CLR linear-model hits (26), our DESeq2 hits "
+            "(248), and 19 species reported by Kong et al. (\"Integrative multi-omics ... autism spectrum "
+            "disorder\"). Names normalised (underscores, brackets, \"Candidatus\", case) before matching; "
+            "6 of the 19 paper species are absent from our dataset entirely and cannot overlap (listed "
+            "right). No species is shared by all three sets; the pairwise overlaps are small and named in "
+            "the side panel. " + ov_txt + " The limited literature overlap is expected given cohort, "
+            "region, sequencing and method differences, and the strong reclassification of gut taxa "
+            "(e.g. Prevotella copri -> Segatella copri) between reference databases."))
 
     log.info("multi-omics report written -> %s", os.path.relpath(OUT_PDF, C.ROOT))
 
