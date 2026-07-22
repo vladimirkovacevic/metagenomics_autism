@@ -2,7 +2,8 @@
 
 Compares three taxon sets:
   A = CLR linear-model significant taxa (age/sex-adjusted, q<0.05)   [this study]
-  B = 19 species reported by Kong et al., "Integrative multi-omics ... autism
+  B = 19 species reported by Chen et al. (Cell Rep Med 2025), "Integrative
+      multi-omics ... autism
       spectrum disorder"                                            [literature]
   C = DESeq2 significant taxa (padj<0.05)                           [this study]
 
@@ -81,7 +82,7 @@ def main():
         axv.text(x, y, str(reg[k]), ha="center", va="center", fontsize=13, fontweight="bold")
     axv.text(-1.55, 1.72, f"CLR-LM\n(this study, {nA})", ha="center", fontsize=9,
              fontweight="bold", color=cols["A"])
-    axv.text(1.55, 1.72, f"Kong et al.\n(paper, {nB})", ha="center", fontsize=9,
+    axv.text(1.55, 1.72, f"Chen et al.\n(paper, {nB})", ha="center", fontsize=9,
              fontweight="bold", color=cols["B"])
     axv.text(0.0, -2.15, f"DESeq2 (this study, {nC})", ha="center", fontsize=9,
              fontweight="bold", color=cols["C"])

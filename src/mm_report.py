@@ -631,7 +631,8 @@ def main():
             (R("metagenomics", "taxa_overlap_venn.png"), "a"),
         ], ncols=1, bottom=0.16, caption=(
             "Three-set comparison of ASD-associated taxa: our CLR linear-model hits (26), our DESeq2 hits "
-            "(248), and 19 species reported by Kong et al. (\"Integrative multi-omics ... autism spectrum "
+            "(248), and 19 species reported by Chen et al. (Cell Rep Med 2025; \"Integrative multi-omics "
+            "... autism spectrum "
             "disorder\"). Names normalised (underscores, brackets, \"Candidatus\", case) before matching; "
             "6 of the 19 paper species are absent from our dataset entirely and cannot overlap (listed "
             "right). No species is shared by all three sets; the pairwise overlaps are small and named in "
