@@ -21,5 +21,8 @@ echo "[12/14] MOFA autism-only";             $PY src/mm_integration_mofa_autism.
 echo "[12b/14] MOFA autism 3-block";         $PY src/mm_integration_mofa_autism3.py
 echo "[13/14] DIABLO per age group (R)";     Rscript src/mm_integration_diablo_agegroups.R
 echo "[13b/14] taxa overlap vs literature";  $PY src/mm_taxa_overlap.py
+echo "[13c/14] gene-family differential";    $PY src/mm_genefamilies.py
+echo "[13d/14] pathway species contribs";    $PY src/mm_pathway_contributions.py
+echo "[13e/14] MaAsLin2 (R)";                Rscript src/mm_maaslin2.R
 echo "[14/14] final PDF report";             $PY src/mm_report.py
 echo "Done -> data/multiomics_report.pdf"
