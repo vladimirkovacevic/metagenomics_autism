@@ -1,15 +1,16 @@
-"""Overlap of ASD-associated taxa: our CLR-LM & DESeq2 hits vs a published list.
+"""Overlap of ASD-associated differential taxa: our three methods vs literature.
 
-Compares three taxon sets:
+Four-set comparison:
   A = CLR linear-model significant taxa (age/sex-adjusted, q<0.05)   [this study]
-  B = 19 species reported by Chen et al. (Cell Rep Med 2025), "Integrative
-      multi-omics ... autism
-      spectrum disorder"                                            [literature]
-  C = DESeq2 significant taxa (padj<0.05)                           [this study]
+  D = MaAsLin2 significant taxa (q<0.05)                             [this study]
+  C = DESeq2 significant taxa (padj<0.05)                            [this study]
+  B = 19 species reported by Chen et al. (Cell Rep Med 2025),
+      "Integrative multi-omics ... autism spectrum disorder"        [literature]
 
-Species names are normalised (underscores, brackets, "Candidatus" prefix, case)
-before matching. Produces a Nature-style 3-set Venn with a side panel naming the
-members of every 2-of-3 and 3-of-3 overlap. Output -> results/metagenomics/.
+Species names normalised (dots/underscores/brackets/"Candidatus"/case) before
+matching — MaAsLin2 encodes names with dots, so this matters. Produces a
+Nature-style 4-set Venn with a side panel naming the key intersections.
+Output -> results/metagenomics/.
 """
 from __future__ import annotations
 
@@ -19,8 +20,8 @@ import re
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.patches import Circle
 import pandas as pd
+from venn import venn
 
 import mm_common as C
 
@@ -38,8 +39,9 @@ PAPER = ["Streptococcus_parasanguinis", "Phocaeicola_plebeius", "Alistipes_putre
 
 
 def norm(n):
-    n = re.sub(r"[\[\]]", "", str(n)).strip().lower().replace("_", " ")
-    n = re.sub(r"\s+", " ", n)
+    n = re.sub(r"[\[\]]", "", str(n)).strip().lower()
+    n = re.sub(r"[._]+", " ", n)
+    n = re.sub(r"\s+", " ", n).strip()
     return n[11:] if n.startswith("candidatus ") else n
 
 
@@ -48,77 +50,66 @@ def main():
     A = da[da["qval"] < 0.05].index.tolist()
     de = pd.read_csv(os.path.join(OUT, "deseq2_results.csv"))
     Cset = de[de["padj"] < 0.05]["taxon"].tolist()
+    mg = pd.read_csv(os.path.join(OUT, "maaslin2", "maaslin2_group_results.csv"))
+    Dset = mg[mg["qval"] < 0.05]["feature"].tolist()
     universe = set(norm(x) for x in de["taxon"])
 
-    disp = {}  # normalized -> display name (prefer study naming)
-    for x in Cset + A + PAPER:
+    disp = {}
+    for x in Cset + A + Dset + PAPER:
         disp.setdefault(norm(x), x.replace("_", " "))
-    An, Bn, Cn = {norm(x) for x in A}, {norm(x) for x in PAPER}, {norm(x) for x in Cset}
+    An, Cn, Dn, Bn = ({norm(x) for x in A}, {norm(x) for x in Cset},
+                      {norm(x) for x in Dset}, {norm(x) for x in PAPER})
     absent = sorted(Bn - universe)
 
-    ab = sorted(An & Bn - Cn); ac = sorted(An & Cn - Bn); bc = sorted(Bn & Cn - An)
-    abc = sorted(An & Bn & Cn)
-    log.info("A(CLR-LM)=%d B(paper)=%d C(DESeq2)=%d | A∩B=%d A∩C=%d B∩C=%d A∩B∩C=%d | paper absent=%d",
-             len(An), len(Bn), len(Cn), len(An & Bn), len(An & Cn), len(Bn & Cn), len(abc), len(absent))
+    sets = {f"CLR-LM ({len(An)})": An, f"MaAsLin2 ({len(Dn)})": Dn,
+            f"DESeq2 ({len(Cn)})": Cn, f"Chen et al. ({len(Bn)})": Bn}
+    all4 = sorted(An & Cn & Dn & Bn)
+    study3 = sorted(An & Cn & Dn)
+    clr_maas = sorted(An & Dn)
+    log.info("CLR-LM=%d MaAsLin2=%d DESeq2=%d paper=%d | all4=%d study3=%d CLR∩MaAsLin2=%d",
+             len(An), len(Dn), len(Cn), len(Bn), len(all4), len(study3), len(clr_maas))
 
-    # region counts for a schematic (equal-circle) 3-set Venn
-    nA, nB, nC = len(An), len(Bn), len(Cn)
-    iAB, iAC, iBC, iABC = len(An & Bn), len(An & Cn), len(Bn & Cn), len(abc)
-    reg = {
-        "A":  nA - iAB - iAC + iABC, "B": nB - iAB - iBC + iABC, "C": nC - iAC - iBC + iABC,
-        "AB": iAB - iABC, "AC": iAC - iABC, "BC": iBC - iABC, "ABC": iABC,
-    }
-    fig = plt.figure(figsize=(12, 6.4))
-    axv = fig.add_axes([0.0, 0.04, 0.55, 0.88]); axt = fig.add_axes([0.57, 0.02, 0.42, 0.96]); axt.axis("off")
-    axv.set_xlim(-2.2, 2.2); axv.set_ylim(-2.3, 2.1); axv.set_aspect("equal"); axv.axis("off")
-    r = 1.25
-    cen = {"A": (-0.62, 0.42), "B": (0.62, 0.42), "C": (0.0, -0.6)}
-    cols = {"A": C.CAT_PALETTE[0], "B": C.CAT_PALETTE[3], "C": C.CAT_PALETTE[2]}
-    for k, (x, y) in cen.items():
-        axv.add_patch(Circle((x, y), r, facecolor=cols[k], alpha=0.45, edgecolor=cols[k], lw=1.5))
-    pos = {"A": (-1.5, 1.3), "B": (1.5, 1.3), "C": (0.0, -1.85), "AB": (0.0, 1.15),
-           "AC": (-1.0, -0.55), "BC": (1.0, -0.55), "ABC": (0.0, -0.05)}
-    for k, (x, y) in pos.items():
-        axv.text(x, y, str(reg[k]), ha="center", va="center", fontsize=13, fontweight="bold")
-    axv.text(-1.55, 1.72, f"CLR-LM\n(this study, {nA})", ha="center", fontsize=9,
-             fontweight="bold", color=cols["A"])
-    axv.text(1.55, 1.72, f"Chen et al.\n(paper, {nB})", ha="center", fontsize=9,
-             fontweight="bold", color=cols["B"])
-    axv.text(0.0, -2.15, f"DESeq2 (this study, {nC})", ha="center", fontsize=9,
-             fontweight="bold", color=cols["C"])
-    axv.set_title("Overlap of ASD-associated taxa across methods and literature",
+    fig = plt.figure(figsize=(13.5, 6.6))
+    axv = fig.add_axes([0.0, 0.0, 0.6, 1.0]); axt = fig.add_axes([0.6, 0.02, 0.4, 0.96]); axt.axis("off")
+    venn(sets, ax=axv, cmap=[C.CAT_PALETTE[0], C.CAT_PALETTE[1], C.CAT_PALETTE[2], C.CAT_PALETTE[3]],
+         fontsize=8, legend_loc="upper left")
+    axv.set_title("Overlap of ASD differential taxa: 3 methods vs Chen et al.",
                   fontsize=12, fontweight="bold")
 
-    def block(title, items, color):
-        lines = [(title, True, color)]
-        lines += [("  • " + disp.get(x, x), False, "black") for x in items] or [("  (none)", False, "grey")]
-        return lines
+    def block(title, items, col):
+        out = [(title, True, col)]
+        out += [("  • " + disp.get(x, x), False, "black") for x in items] or [("  (none)", False, "grey")]
+        return out
+    import textwrap
     rows = []
-    rows += block(f"In all three (A∩B∩C, n={len(abc)}):", abc, C.SIG_UP)
+    rows += block(f"All four sets (n={len(all4)}):", all4, C.SIG_UP)
     rows += [("", False, "black")]
-    rows += block(f"CLR-LM ∩ paper (n={len(ab)}):", ab, C.CAT_PALETTE[0])
+    rows += block(f"All 3 study methods (CLR∩DESeq2∩MaAsLin2, n={len(study3)}):", study3, C.CAT_PALETTE[2])
     rows += [("", False, "black")]
-    rows += block(f"paper ∩ DESeq2 (n={len(bc)}):", bc, C.CAT_PALETTE[2])
+    rows += block(f"CLR-LM ∩ MaAsLin2 (the two LMs, n={len(clr_maas)}):", clr_maas, C.CAT_PALETTE[0])
     rows += [("", False, "black")]
-    rows += block(f"CLR-LM ∩ DESeq2 (n={len(ac)}):", ac, C.CAT_PALETTE[1])
-    rows += [("", False, "black")]
-    rows += [(f"Paper taxa absent from our data (n={len(absent)}):", True, "grey")]
-    rows += [("  " + ", ".join(disp.get(x, x) for x in absent), False, "grey")]
+    rows += block(f"CLR-LM ∩ Chen (n={len(An & Bn)}):", sorted(An & Bn), C.CAT_PALETTE[3])
+    rows += block(f"DESeq2 ∩ Chen (n={len(Cn & Bn)}):", sorted(Cn & Bn), C.CAT_PALETTE[3])
+    rows += block(f"MaAsLin2 ∩ Chen (n={len(Dn & Bn)}):", sorted(Dn & Bn), C.CAT_PALETTE[3])
+    rows += [("", False, "black"), (f"Chen taxa absent from our data (n={len(absent)}):", True, "grey")]
+    for w in textwrap.wrap(", ".join(disp.get(x, x) for x in absent), 46):
+        rows.append(("  " + w, False, "grey"))
 
-    y = 0.98
+    y = 0.99
     for text, bold, col in rows:
-        wrapped = [text] if len(text) < 52 else __import__("textwrap").wrap(text, 50, subsequent_indent="   ")
-        for w in wrapped:
-            axt.text(0.0, y, w, transform=axt.transAxes, fontsize=8.2, va="top",
-                     fontweight="bold" if bold else "normal", color=col,
-                     fontstyle="italic" if w.strip().startswith("•") else "normal")
-            y -= 0.032
-    pd.DataFrame({"overlap": ["A∩B∩C", "A∩B", "B∩C", "A∩C", "paper_absent"],
-                  "members": ["; ".join(disp.get(x, x) for x in s) for s in [abc, ab, bc, ac, absent]]}
-                 ).to_csv(os.path.join(OUT, "taxa_overlap.csv"), index=False)
+        axt.text(0.0, y, text, transform=axt.transAxes, fontsize=7.6, va="top",
+                 fontweight="bold" if bold else "normal", color=col,
+                 fontstyle="italic" if text.strip().startswith("•") else "normal")
+        y -= 0.028
+    pd.DataFrame({"overlap": ["all4", "study3(CLR∩DESeq2∩MaAsLin2)", "CLR∩MaAsLin2",
+                              "CLR∩Chen", "DESeq2∩Chen", "MaAsLin2∩Chen", "Chen_absent"],
+                  "members": ["; ".join(disp.get(x, x) for x in s) for s in
+                              [all4, study3, clr_maas, sorted(An & Bn), sorted(Cn & Bn),
+                               sorted(Dn & Bn), absent]]}).to_csv(
+        os.path.join(OUT, "taxa_overlap.csv"), index=False)
     fig.savefig(os.path.join(OUT, "taxa_overlap_venn.png"), dpi=170, bbox_inches="tight")
     plt.close(fig)
-    log.info("taxa overlap figure written -> %s", os.path.relpath(OUT, C.ROOT))
+    log.info("4-set taxa overlap figure written -> %s", os.path.relpath(OUT, C.ROOT))
 
 
 if __name__ == "__main__":

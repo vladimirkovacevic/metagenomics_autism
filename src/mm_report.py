@@ -139,7 +139,7 @@ def draw_relevance_network(ax, cutoff=0.5, max_edges=70):
     for j in ri:
         y = ypos(ry[j], len(ri))
         ax.scatter(1, y, s=24, color=C.CAT_PALETTE[2], zorder=2)
-        ax.text(1.04, y, sel_pw[j].split(":")[0][:30], ha="left", va="center", fontsize=5.2)
+        ax.text(1.04, y, sel_pw[j][:32], ha="left", va="center", fontsize=5.2)
     ax.set_xlim(-0.55, 1.55); ax.set_ylim(-0.02, 1.05)
     ax.axis("off")
     ax.set_title(f"Relevance network (|r|≥{cutoff})", fontsize=9)
@@ -231,12 +231,13 @@ def main():
             "",
             "FIGURE GUIDE (Nature-style multi-panel)",
             "  Fig 1 Metagenomics composition | Fig 2 DESeq2 + pathogens",
-            "  Fig 3-4 Age-stratified diversity & differential taxa",
-            "  Fig 5 Functional pathways | Fig 6 Clinical | Fig 7 MOFA2",
-            "  Fig 8-9 DIABLO | Fig 10 SNF / concordance / differential network",
-            "  Fig 11-13 Age-group-specific HUMAnN, MOFA2 & DIABLO",
-            "  Fig 14 Pathogen validation against PATRIC/BV-BRC",
-            "  Fig 15 Within-control developmental taxa | Fig 16 Autism-only MOFA2",
+            "  Fig 3 MaAsLin2 | Fig 4 Differential-taxa overlap vs Chen et al.",
+            "  Fig 5-6 Age-stratified diversity & differential taxa",
+            "  Fig 7 Functional pathways | Fig 8 Clinical | Fig 9 MOFA2",
+            "  Fig 10-11 DIABLO | Fig 12 SNF / concordance / diff network",
+            "  Fig 13-15 Age-group-specific HUMAnN, MOFA2 & DIABLO",
+            "  Fig 16 Pathogen validation (PATRIC) | Fig 17 Within-control taxa",
+            "  Fig 18 Autism-only MOFA2 | Appendix: 3-block MOFA, gene-families, contributions",
             "",
             "COLOR SCHEME",
             "  autism #3287be / control #ff7d55; up #d7191c, down #2c7bb6, n.s. #B0B0B0",
@@ -274,7 +275,7 @@ def main():
             "Clinical integration block = 22 summary scores (SSDS/SDQ/GIRBI) + age",
             "  (used within-autism only — see caveat 4).",
             "Integer read counts (metagenomics_counts.tsv) exported for DESeq2.",
-            "Missingness pattern shown in Figure 6b.",
+            "Missingness pattern shown in Figure 8b.",
         ])
 
         # ---------- Figure 1 — Metagenomics ---------- #
@@ -312,14 +313,41 @@ def main():
             "captures rare, near-absent taxa (large fold changes). (b) Top significant taxa by |log2FC|; "
             f"★ marks species matching a curated offline pathogen reference ({n_deseq_path} of {n_deseq} "
             f"significant taxa). Enriched opportunistic pathogens in ASD include: {path_ex or 'see table'}. "
-            "These genus-level flags are validated species-by-species against the PATRIC database in Fig. 14."))
+            "These genus-level flags are validated species-by-species against the PATRIC database in Fig. 16."))
 
-        # ---------- Figure 3 — Age-stratified diversity ---------- #
+        # ---------- Figure 3 — MaAsLin2 (Chen et al. method) ---------- #
+        mc = read_csv(R("metagenomics", "maaslin2", "maaslin2_concordance.csv"))
+        mc_txt = "; ".join(f"{r.method}={int(r.n)}" for _, r in mc.iterrows()) if mc is not None else ""
+        figure_page(pdf, "Figure 3 | MaAsLin2 species differential abundance (Chen et al. method)", [
+            (R("metagenomics", "maaslin2", "maaslin2_fig.png"), "a"),
+        ], ncols=1, bottom=0.16, caption=(
+            "MaAsLin2 — the differential-abundance method used by Chen et al. — applied to our species "
+            "(TSS+LOG, general linear model ~group+age+sex, control reference, q<0.05), for method parity "
+            "with the CLR linear model (Table 1) and DESeq2 (Fig. 2). Left: significant taxa and their "
+            "coefficients (red ↑autism, blue ↑control); right: concordance across the three methods "
+            f"({mc_txt}). MaAsLin2 and the CLR linear model agree strongly (10 shared taxa); all three "
+            "methods share a core set (Methanobrevibacter smithii, Candidatus Sarcina troglodytae)."))
+
+        # ---------- Figure 4 — differential-taxa overlap (4-set) vs Chen et al. ---------- #
+        ov = read_csv(R("metagenomics", "taxa_overlap.csv"))
+        figure_page(pdf, "Figure 4 | Differential-taxa overlap: three methods vs Chen et al.", [
+            (R("metagenomics", "taxa_overlap_venn.png"), "a"),
+        ], ncols=1, bottom=0.14, caption=(
+            "Four-set overlap of ASD-associated taxa: our three differential methods (CLR-LM, DESeq2, "
+            "MaAsLin2) and the 19 species reported by Chen et al. (Cell Rep Med 2025). Names normalised "
+            "(dots/underscores/brackets/\"Candidatus\"/case) before matching; 6 of the 19 Chen species are "
+            "absent from our dataset and cannot overlap. No taxon is shared by all four sets; two are shared "
+            "by all three of our methods (Gordonibacter pamelaeae, Candidatus Sarcina troglodytae); the two "
+            "linear models (CLR-LM, MaAsLin2) share 10. Chen overlap is limited (CLR∩Chen: Parabacteroides "
+            "merdae; DESeq2∩Chen: 3 species), expected given cohort/region/method differences and taxon "
+            "reclassification (e.g. Prevotella copri -> Segatella copri). The side panel names every overlap."))
+
+        # ---------- Figure 5 — Age-stratified diversity ---------- #
         ps = ""
         if perm_ag is not None:
             ps = "; ".join(f"{r.age_group} p={r.Aitchison_p:.3f} (n={int(r.n)})"
                            for _, r in perm_ag.iterrows())
-        figure_page(pdf, "Figure 3 | Age-stratified diversity (developmental groups 0–7, 8–12, 13+)", [
+        figure_page(pdf, "Figure 5 | Age-stratified diversity (developmental groups 0–7, 8–12, 13+)", [
             (R("metagenomics", "alpha_by_agegroup.png"), "a"),
             (R("metagenomics", "beta_by_agegroup.png"), "b"),
         ], ncols=1, bottom=0.12, caption=(
@@ -331,7 +359,7 @@ def main():
             "youngest and oldest bands."))
 
         # ---------- Figure 4 — Age-stratified differential abundance ---------- #
-        figure_page(pdf, "Figure 4 | Age-stratified differential taxa", [
+        figure_page(pdf, "Figure 6 | Age-stratified differential taxa", [
             (R("metagenomics", "differential_stratified.png"), "a"),
         ], ncols=1, bottom=0.10, caption=(
             "CLR effect sizes (autism−control, age/sex-adjusted) for the leading differential taxa, shown "
@@ -341,7 +369,7 @@ def main():
             "i.e. age modulates effect size, not direction."))
 
         # ---------- Figure 5 — Functional pathways ---------- #
-        figure_page(pdf, "Figure 5 | Functional pathways (HUMAnN)", [
+        figure_page(pdf, "Figure 7 | Functional pathways (HUMAnN)", [
             (R("metabolomics", "pca.png"), "a"),
             (R("metabolomics", "differential_volcano.png"), "b"),
             (R("metabolomics", "differential_top_pathways.png"), "c"),
@@ -360,7 +388,7 @@ def main():
                   f"predicts diagnosis at CV AUC={logreg_v['AUC']:.2f}, accuracy={logreg_v['accuracy']:.2f} "
                   f"({int(logreg_v['n_features'])} candidate features); bars are retained non-zero coefficients "
                   "(+ → autism)." if logreg_v is not None else "")
-        figure_page(pdf, "Figure 6 | Clinical characteristics", [
+        figure_page(pdf, "Figure 8 | Clinical characteristics", [
             (R("clinical", "age_sex_distribution.png"), "a"),
             (R("clinical", "missingness.png"), "b"),
             (R("clinical", "scores_heatmap.png"), "c"),
@@ -380,7 +408,7 @@ def main():
         xgb_cap = (f" (e) MOFA factors correlated with clinical variables (Spearman). (f) XGBoost trained "
                    f"on the factors predicts diagnosis at 5-fold CV AUC={xgb_v['AUC']:.2f}, "
                    f"accuracy={xgb_v['accuracy']:.2f}." if xgb_v is not None else "")
-        figure_page(pdf, "Figure 7 | MOFA2 unsupervised integration", [
+        figure_page(pdf, "Figure 9 | MOFA2 unsupervised integration", [
             (R("integration", "mofa", "variance_explained.png"), "a"),
             (R("integration", "mofa", "factor_scatter.png"), "b"),
             (R("integration", "mofa", f"weights_{top_mg}_metagenomics.png"), "c"),
@@ -397,7 +425,7 @@ def main():
         diablo_cap = ""
         if diablo_err is not None and "Overall.ER" in diablo_err.index:
             diablo_cap = f" CV weighted-vote error rate: {list(diablo_err.loc['Overall.ER'].round(2))}."
-        figure_page(pdf, "Figure 8 | DIABLO supervised integration (Y = group)", [
+        figure_page(pdf, "Figure 10 | DIABLO supervised integration (Y = group)", [
             (R("integration", "diablo", "sample_plot.png"), "a"),
             (R("integration", "diablo", "arrow_plot.png"), "b"),
             (R("integration", "diablo", "loadings_comp1.png"), "c"),
@@ -410,7 +438,7 @@ def main():
             "label is shown without overlap (red = positive, blue = negative correlation)."))
 
         # ---------- Figure 9 — DIABLO cross-block detail ---------- #
-        figure_page(pdf, "Figure 9 | DIABLO cross-block structure", [
+        figure_page(pdf, "Figure 11 | DIABLO cross-block structure", [
             (R("integration", "diablo", "circos.png"), "a"),
             (R("integration", "diablo", "cim.png"), "b"),
         ], ncols=1, bottom=0.10, caption=(
@@ -426,7 +454,7 @@ def main():
                        f"(40 most-variable taxa, |Pearson r|≥0.4): {int(nv.get('edges_autism',0))} vs "
                        f"{int(nv.get('edges_control',0))} edges ({int(nv.get('shared',0))} shared), "
                        "indicating limited group rewiring of strong co-abundances.")
-        figure_page(pdf, "Figure 10 | SNF, concordance, within-autism sPLS & differential network", [
+        figure_page(pdf, "Figure 12 | SNF, concordance, within-autism sPLS & differential network", [
             (R("integration", "snf", "snf_network.png"), "a"),
             (R("integration", "snf", "concordance_pls.png"), "b"),
             (R("integration", "snf", "within_autism_spls.png"), "c"),
@@ -441,7 +469,7 @@ def main():
         # ============ AGE-GROUP-SPECIFIC MULTI-OMIC ANALYSIS ============ #
         # ---------- Figure 11 — HUMAnN per age group ---------- #
         pw_ps = _agg_txt(pw_perm_ag, lambda r: f"{r.age_group} p={r.PERMANOVA_p:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 11 | Age-group HUMAnN functional analysis", [
+        figure_page(pdf, "Figure 13 | Age-group HUMAnN functional analysis", [
             (R("metabolomics", "pw_beta_by_agegroup.png"), "a"),
             (R("metabolomics", "pw_differential_stratified.png"), "b"),
         ], ncols=1, bottom=0.12, caption=(
@@ -453,7 +481,7 @@ def main():
 
         # ---------- Figure 12 — MOFA per age group ---------- #
         mofa_ps = _agg_txt(mofa_ag, lambda r: f"{r.age_group}: {r.best_factor} q={r.q_best:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 12 | Age-group-specific MOFA2 integration", [
+        figure_page(pdf, "Figure 14 | Age-group-specific MOFA2 integration", [
             (R("integration", "mofa", "mofa_agegroup.png"), "a"),
         ], ncols=1, bottom=0.12, caption=(
             "A separate MOFA2 model was trained within each age group on the two CLR omics blocks; panels "
@@ -464,7 +492,7 @@ def main():
 
         # ---------- Figure 13 — DIABLO per age group ---------- #
         dia_ps = _agg_txt(diablo_ag, lambda r: f"{r.age_group}: BER={r.BER:.2f}, perm p={r.perm_p:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 13 | Age-group-specific DIABLO supervised integration", [
+        figure_page(pdf, "Figure 15 | Age-group-specific DIABLO supervised integration", [
             (R("integration", "diablo", "diablo_age_1.png"), "a"),
             (R("integration", "diablo", "diablo_age_2.png"), "b"),
             (R("integration", "diablo", "diablo_age_3.png"), "c"),
@@ -476,7 +504,7 @@ def main():
             "and confirming the ASD signal is strongest in mid-childhood."))
 
         # ---------- Figure 14 — PATRIC pathogen validation ---------- #
-        figure_page(pdf, "Figure 14 | Validation of pathogen hits against PATRIC / BV-BRC", [
+        figure_page(pdf, "Figure 16 | Validation of pathogen hits against PATRIC / BV-BRC", [
             (R("metagenomics", "pathogen_validation.png"), "a"),
         ], ncols=1, bottom=0.13, caption=(
             "Each DESeq2-significant species was queried against the live BV-BRC (PATRIC) database; a species "
@@ -497,7 +525,7 @@ def main():
             pair_txt = "; ".join(
                 f"{c.replace('_vs_',' vs ')}: {int((g['qval'] < 0.05).sum())} sig"
                 for c, g in cap.groupby("comparison"))
-        figure_page(pdf, "Figure 15 | Developmental taxon changes within controls", [
+        figure_page(pdf, "Figure 17 | Developmental taxon changes within controls", [
             (R("metagenomics", "control_age_taxa.png"), "a"),
             (R("metagenomics", "control_age_pairwise.png"), "b"),
         ], ncols=1, bottom=0.13, caption=(
@@ -511,7 +539,7 @@ def main():
             "developmental taxon trajectory."))
 
         # ---------- Figure 16 — autism-only MOFA2 ---------- #
-        figure_page(pdf, "Figure 16 | Autism-only MOFA2 (factor–symptom structure)", [
+        figure_page(pdf, "Figure 18 | Autism-only MOFA2 (factor–symptom structure)", [
             (R("integration", "mofa", "mofa_autism.png"), "a"),
         ], ncols=1, bottom=0.14, caption=(
             "MOFA2 retrained on the autism samples only (two CLR omics blocks). Left: variance explained "
@@ -620,25 +648,32 @@ def main():
                 "dimension across the autism cohort. Factors explaining little omics variance (see A1) are "
                 "shown for completeness but should be interpreted cautiously."))
 
-        # ============ APPENDIX: overlap with published ASD taxa ============ #
-        ov = read_csv(R("metagenomics", "taxa_overlap.csv"))
-        ov_txt = ""
-        if ov is not None:
-            d = dict(zip(ov["overlap"], ov["members"].fillna("")))
-            ov_txt = (f"All three: {d.get('A∩B∩C','') or 'none'}. "
-                      f"CLR-LM∩paper: {d.get('A∩B','')}. paper∩DESeq2: {d.get('B∩C','')}.")
-        figure_page(pdf, "Appendix Fig B | Overlap of ASD-associated taxa with the literature", [
-            (R("metagenomics", "taxa_overlap_venn.png"), "a"),
-        ], ncols=1, bottom=0.16, caption=(
-            "Three-set comparison of ASD-associated taxa: our CLR linear-model hits (26), our DESeq2 hits "
-            "(248), and 19 species reported by Chen et al. (Cell Rep Med 2025; \"Integrative multi-omics "
-            "... autism spectrum "
-            "disorder\"). Names normalised (underscores, brackets, \"Candidatus\", case) before matching; "
-            "6 of the 19 paper species are absent from our dataset entirely and cannot overlap (listed "
-            "right). No species is shared by all three sets; the pairwise overlaps are small and named in "
-            "the side panel. " + ov_txt + " The limited literature overlap is expected given cohort, "
-            "region, sequencing and method differences, and the strong reclassification of gut taxa "
-            "(e.g. Prevotella copri -> Segatella copri) between reference databases."))
+        # ============ APPENDIX: extra Chen-parity analyses ============ #
+        gf = read_csv(R("genefamilies", "genefamilies_differential.csv"), index_col=0)
+        n_gf = int((gf["qval"] < 0.05).sum()) if gf is not None else 0
+        n_gf_tot = len(gf) if gf is not None else 0
+        figure_page(pdf, "Appendix Fig B | Gene-family (UniRef90) differential abundance", [
+            (R("genefamilies", "genefamilies_volcano.png"), "a"),
+            (R("genefamilies", "genefamilies_top.png"), "b"),
+        ], ncols=2, bottom=0.18, caption=(
+            "The gene/enzyme functional layer analysed by Chen et al., here at the HUMAnN UniRef90 "
+            f"gene-family level ({n_gf_tot} prevalent genes tested; the UniRef90->EC utility map was "
+            "unreachable offline, so features remain gene families rather than named enzymes). "
+            "(a) Volcano of per-gene CLR linear models (~group+age+sex, BH-FDR); "
+            f"{n_gf} gene families significant at q<0.05 (red ↑autism, blue ↑control) — comparable in "
+            "magnitude to the 213 differential genes Chen reported. (b) Top differential gene families by "
+            "effect size. This shows the group signal extends from taxa/pathways down to the gene level. "
+            "Full table: results/genefamilies/genefamilies_differential.csv."))
+
+        figure_page(pdf, "Appendix Fig C | Species contributions to top differential pathways", [
+            (R("metabolomics", "pathway_species_contrib.png"), "a"),
+        ], ncols=1, bottom=0.14, caption=(
+            "Host-microbe functional attribution using HUMAnN's per-species stratification: for the six "
+            "most differential pathways, the mean stratified abundance of the top contributing species is "
+            "shown for autism (blue) vs control (orange). This reveals WHICH taxa drive each pathway "
+            "difference — e.g. the factor-420 / CDP-archaeol / archaeal pathways are contributed by "
+            "Methanobrevibacter, consistent with the methanogen enrichment in the taxonomic analysis, "
+            "linking the taxonomic and functional findings mechanistically."))
 
     log.info("multi-omics report written -> %s", os.path.relpath(OUT_PDF, C.ROOT))
 
