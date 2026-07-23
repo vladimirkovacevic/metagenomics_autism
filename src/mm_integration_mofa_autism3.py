@@ -134,7 +134,7 @@ def main():
                     color=np.where(sel.values > 0, C.SIG_UP, C.SIG_DOWN))
             ax.axvline(0, c="k", lw=0.6)
             ax.set_yticks(range(len(sel)))
-            ax.set_yticklabels([s.split(":")[0][:34] for s in sel.index], fontsize=6)
+            ax.set_yticklabels([s[:36] for s in sel.index], fontsize=6)
             ax.set_title(f"{v}  ({r2df.loc[v, fac]:.1f}% var)", fontsize=9)
         fig.suptitle(f"ASD 3-block MOFA — {fac}: feature importances (weights) per view", fontweight="bold")
         fig.tight_layout(); fig.savefig(os.path.join(OUT, f"mofa_asd3_weights_{fac}.png"), dpi=140); plt.close(fig)

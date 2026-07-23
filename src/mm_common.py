@@ -141,6 +141,13 @@ def get_sex(clinical: pd.DataFrame) -> pd.Series:
 # --------------------------------------------------------------------------- #
 # Transforms
 # --------------------------------------------------------------------------- #
+def pretty_pathway(name: str) -> str:
+    """MetaCyc feature -> physiological name: 'PWY-6349: CDP-archaeol biosynthesis'
+    -> 'CDP-archaeol biosynthesis'. Leaves non-pathway names unchanged."""
+    s = str(name)
+    return s.split(": ", 1)[1].strip() if ": " in s else s
+
+
 def clr_transform(df: pd.DataFrame, pseudo: str = "multiplicative") -> pd.DataFrame:
     """Centered log-ratio transform of a samples x features compositional matrix.
 

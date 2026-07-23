@@ -67,7 +67,7 @@ def main():
     ax.barh(range(len(top)), top["coef_group"],
             color=np.where(top["coef_group"] > 0, C.SIG_UP, C.SIG_DOWN))
     ax.set_yticks(range(len(top)))
-    ax.set_yticklabels([t.split(":")[0][:45] for t in top.index], fontsize=7)
+    ax.set_yticklabels([t[:52] for t in top.index], fontsize=7)
     ax.axvline(0, c="k", lw=0.6)
     ax.set_xlabel("CLR coefficient (autism − control)")
     ax.set_title("Top 20 pathways by effect size (red=↑autism, blue=↑control)")
@@ -129,7 +129,7 @@ def main():
         fig, ax = plt.subplots(figsize=(7, max(4, 0.32 * len(focus))))
         im = ax.imshow(coef_tab.values.astype(float), cmap="RdBu_r", vmin=-1.0, vmax=1.0, aspect="auto")
         ax.set_xticks(range(coef_tab.shape[1])); ax.set_xticklabels(coef_tab.columns)
-        ax.set_yticks(range(len(focus))); ax.set_yticklabels([t.split(":")[0][:30] for t in focus], fontsize=6)
+        ax.set_yticks(range(len(focus))); ax.set_yticklabels([t[:42] for t in focus], fontsize=6)
         for (i, j), v in np.ndenumerate(coef_tab.values.astype(float)):
             if bool(sig_tab.values[i, j]):
                 ax.text(j, i, "*", ha="center", va="center", color="k", fontsize=8)

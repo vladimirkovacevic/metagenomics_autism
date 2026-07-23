@@ -136,7 +136,7 @@ def main():
         ax.barh(range(len(sel)), sel.values,
                 color=np.where(sel.values > 0, C.SIG_UP, C.SIG_DOWN))
         ax.set_yticks(range(len(sel)))
-        ax.set_yticklabels([c.split(":")[0][:42] for c in sel.index], fontsize=7)
+        ax.set_yticklabels([c[:44] for c in sel.index], fontsize=7)
         ax.axvline(0, c="k", lw=0.6)
         ax.set_title(f"{topf} top weights — {v}")
         fig.tight_layout(); fig.savefig(os.path.join(OUT, f"weights_{topf}_{v}.png"), dpi=130); plt.close(fig)

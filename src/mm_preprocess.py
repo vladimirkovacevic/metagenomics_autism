@@ -84,6 +84,11 @@ def main():
     mb_filt = mb_filt.div(mb_filt.sum(axis=1), axis=0)
     log.info("metabolomics: %d -> %d pathways after prevalence>=%.0f%%",
              mb2.shape[1], mb_filt.shape[1], PREVALENCE * 100)
+    # relabel pathways with physiological (MetaCyc) names, dropping the PWY id prefix
+    pretty = {c: C.pretty_pathway(c) for c in mb_filt.columns}
+    if len(set(pretty.values())) == len(pretty):        # rename only if still unique
+        mb_filt = mb_filt.rename(columns=pretty)
+        log.info("metabolomics: relabelled %d pathways to physiological names", len(pretty))
     mb_clr = C.clr_transform(mb_filt)
     mb_filt.to_csv(os.path.join(C.PRE, "metabolomics_filt.tsv"), sep="\t")
     mb_clr.to_csv(os.path.join(C.PRE, "metabolomics_clr.tsv"), sep="\t")
