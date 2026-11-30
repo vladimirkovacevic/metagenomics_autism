@@ -220,14 +220,22 @@ def build_design(cov: pd.DataFrame) -> pd.DataFrame:
     d["group01"] = (cov["group"].astype(str) == "autism").astype(float)
     d["age"] = pd.to_numeric(cov["age"], errors="coerce")
     d["sex01"] = cov["sex"].map({"M": 1.0, "F": 0.0})
+    if "log_depth" in cov.columns:
+        d["log_depth"] = pd.to_numeric(cov["log_depth"], errors="coerce")
     return d
 
 
-def differential_lm(features: pd.DataFrame, cov: pd.DataFrame, adjust=("age", "sex01")):
+def differential_lm(features: pd.DataFrame, cov: pd.DataFrame,
+                    adjust=("age", "sex01", "log_depth")):
     """Per-feature OLS: feature ~ group01 + age + sex01, BH-FDR on the group term.
 
-    Used for both metagenomics (CLR) and functional pathways (CLR). This is the
-    all-Python substitute for ANCOM-BC/MaAsLin2 (see PLAN_MM.md D1 / logs).
+    Used for both metagenomics (CLR) and functional pathways (CLR).
+
+    `adjust` includes log_depth (log10 total classified reads) when the column is
+    present: the CLR transform removes the compositional constraint but not the
+    fact that deeper samples detect more taxa. DESeq2 (size factors) and
+    ANCOM-BC2 (sampling-fraction estimation) model depth internally, so it is
+    deliberately NOT added to their designs — that would double-correct.
     Returns a DataFrame indexed by feature with group coefficient, p, q, and
     per-group means; features/samples with insufficient data are skipped.
     """

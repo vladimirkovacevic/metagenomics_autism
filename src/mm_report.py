@@ -217,8 +217,14 @@ def main():
             f"  {gc.get('autism',0)} autism / {gc.get('control',0)} control = {sum(gc.values())} samples",
             "  Blocks: metagenomics (Bracken, CLR) + functional pathways (HUMAnN, CLR)",
             "",
+            "SCOPE — this report covers CROSS-BLOCK work only.",
+            "  Taxonomy-only analyses (diversity, ordination/PERMANOVA, the three differential",
+            "  methods, pathogen validation, age strata, WGCNA) have moved to",
+            "  data/metagenomics_report.pdf. Headline taxonomic results are repeated below",
+            "  for context; the figures live in that report.",
+            "",
             "HEADLINE FINDINGS",
-            f"  * Community composition differs by group (PERMANOVA: {perm_txt})",
+            f"  * Community composition differs by group (PERMANOVA: {perm_txt}) [see mg report]",
             f"  * Differential taxa: CLR-LM {n_sig_taxa} (q<0.05); DESeq2 {n_deseq} "
             f"(padj<0.05); {n_patric_conf} are PATRIC disease-confirmed pathogens (all ↑ASD)",
             f"  * Differential functional pathways (q<0.05, age/sex-adj): {n_sig_path}",
@@ -237,46 +243,12 @@ def main():
              if perm_ag is not None else ""),
             "",
             "FIGURE GUIDE (Nature-style multi-panel)",
-            "  Fig 1 Metagenomics composition | Fig 2 DESeq2 + pathogens",
-            "  Fig 3 MaAsLin2 | Fig 4 Differential-taxa overlap vs Chen et al.",
-            "  Fig 5-6 Age-stratified diversity & differential taxa",
-            "  Fig 7 Functional pathways | Fig 8 Clinical | Fig 9 MOFA2",
-            "  Fig 10-11 DIABLO | Fig 12 SNF / concordance / diff network",
-            "  Fig 13 ASD-only SNF (within-autism subtypes) | Fig 14 Subtypes vs clinical (null)",
-            "  Fig 15 Eigengap: optimal cluster number | Fig 16 ASD subtypes at k=5",
-            "  Fig 17-19 Age-group-specific HUMAnN, MOFA2 & DIABLO",
-            "  Fig 20 Pathogen validation (PATRIC) | Fig 21 Within-control taxa",
-            "  Fig 22 Autism-only MOFA2 | Appendix: 3-block MOFA, gene-families, contributions",
-            "",
-            "COLOR SCHEME",
-            "  autism #3287be / control #ff7d55; up #d7191c, down #2c7bb6, n.s. #B0B0B0",
-            "  NOTE: differential abundance uses CLR linear models (all-Python",
-            "  substitute for ANCOM-BC/MaAsLin2, PLAN_MM.md D1).",
-        ])
-
-        # ---------- 2. caveats ---------- #
-        text_page(pdf, "Caveats & data-quality notes", [
-            "1. AGE derived as 2024 - godina_rodjenja_deteta. Groups age-balanced",
-            "   (Mann-Whitney p~0.14); age/sex adjusted in all differential models.",
-            "   Samples K19/K23 have inconsistent age records and are flagged.",
-            "",
-            "2. COMPOSITIONALITY: CLR transform used for all multivariate analyses.",
-            "",
-            "3. 'metabolomics.tsv' is HUMAnN FUNCTIONAL PATHWAY data, NOT metabolites.",
-            "",
-            "4. CLINICAL SCORES (SSDS/SDQ/GIRBI) are AUTISM-only (0 controls) -> not",
-            "   a cross-group block; cross-group integration uses 2 omics blocks and",
-            "   the scores feed a within-autism sPLS instead.",
-            "",
-            "5. Clinical missingness high; univariate tests use complete cases,",
-            "   multivariate uses median/mode imputation.",
-        ])
-
-        # ---------- 3. preprocessing ---------- #
-        text_page(pdf, "Preprocessing summary", [
-            "Filtering (prevalence >=10%, metagenomics mean abundance >=1e-4):",
-            f"  metagenomics: 3205 -> {mgf.shape[1] if mgf is not None else '?'} taxa",
-            f"  pathways:     515  -> {mbf.shape[1] if mbf is not None else '?'} pathways "
+            "  Fig 1 Functional pathways (HUMAnN) | Fig 2 Clinical | Fig 3 MOFA2",
+            "  Fig 4-5 DIABLO | Fig 6 SNF / concordance / differential network",
+            "  Fig 7 ASD-only SNF (within-autism subtypes) | Fig 8 Subtypes vs clinical (null)",
+            "  Fig 9 Eigengap: optimal cluster number | Fig 10 ASD subtypes at k=5",
+            "  Fig 11-13 Age-group-specific HUMAnN, MOFA2 & DIABLO",
+            "  Fig 14 Autism-only MOFA2 | Appendix: 3-block MOFA, gene-families, contributions",
             "(UNMAPPED/UNINTEGRATED dropped)",
             f"  clinical: {len(types) if types is not None else '?'} variables retained for testing",
             "",
@@ -287,98 +259,8 @@ def main():
             "Missingness pattern shown in Figure 8b.",
         ])
 
-        # ---------- Figure 1 — Metagenomics ---------- #
-        top_taxa = ""
-        if da_taxa is not None:
-            sig = da_taxa[da_taxa["qval"] < 0.05].head(6)
-            top_taxa = "; ".join(f"{t[:26]} (q={r.qval:.3f})" for t, r in sig.iterrows())
-        figure_page(pdf, "Figure 1 | Metagenomics (gut microbiome composition)", [
-            (R("metagenomics", "alpha_diversity.png"), "a"),
-            (R("metagenomics", "pcoa_BrayCurtis.png"), "b"),
-            (R("metagenomics", "pcoa_Aitchison.png"), "c"),
-            (R("metagenomics", "differential_volcano.png"), "d"),
-            (R("metagenomics", "differential_top_taxa.png"), "e"),
-        ], ncols=2, caption=(
-            "(a) Alpha diversity (Shannon, Simpson, richness) by group; age/sex-adjusted linear-model "
-            "p-values — no significant within-sample diversity difference. (b,c) PCoA on Bray-Curtis and "
-            "Aitchison (compositional) distances; PERMANOVA shows community composition differs by group "
-            f"({perm_txt}). (d) Volcano of per-taxon CLR linear models (~group+age+sex), BH-FDR: "
-            f"{n_sig_taxa} taxa at q<0.05 (red ↑autism, blue ↑control, grey n.s.). (e) Top taxa by effect "
-            f"size. Leading hits: {top_taxa or 'see table'}."))
-
-        # ---------- Figure 2 — DESeq2 + pathogens ---------- #
-        path_ex = ""
-        if deseq is not None:
-            ph = deseq[(deseq["padj"] < 0.05) & deseq["is_pathogen"]].copy()
-            ph = ph.reindex(ph["log2FoldChange"].abs().sort_values(ascending=False).index)
-            path_ex = ", ".join(dict.fromkeys(t.split()[0] for t in ph["taxon"].head(8)))
-        figure_page(pdf, "Figure 2 | DESeq2 differential taxa & pathogen annotation", [
-            (R("metagenomics", "deseq2_volcano.png"), "a"),
-            (R("metagenomics", "deseq2_pathogens.png"), "b"),
-        ], ncols=2, caption=(
-            "Negative-binomial DESeq2 on Bracken read counts, adjusted for age+sex. (a) Volcano: "
-            f"{n_deseq} taxa significant at padj<0.05 (red ↑autism, blue ↑control). DESeq2 is far more "
-            f"sensitive than the CLR linear model ({n_sig_taxa} taxa) because it models counts and "
-            "captures rare, near-absent taxa (large fold changes). (b) Top significant taxa by |log2FC|; "
-            f"★ marks species matching a curated offline pathogen reference ({n_deseq_path} of {n_deseq} "
-            f"significant taxa). Enriched opportunistic pathogens in ASD include: {path_ex or 'see table'}. "
-            "These genus-level flags are validated species-by-species against the PATRIC database in Fig. 16."))
-
-        # ---------- Figure 3 — MaAsLin2 (Chen et al. method) ---------- #
-        mc = read_csv(R("metagenomics", "maaslin2", "maaslin2_concordance.csv"))
-        mc_txt = "; ".join(f"{r.method}={int(r.n)}" for _, r in mc.iterrows()) if mc is not None else ""
-        figure_page(pdf, "Figure 3 | MaAsLin2 species differential abundance (Chen et al. method)", [
-            (R("metagenomics", "maaslin2", "maaslin2_fig.png"), "a"),
-        ], ncols=1, bottom=0.16, caption=(
-            "MaAsLin2 — the differential-abundance method used by Chen et al. — applied to our species "
-            "(TSS+LOG, general linear model ~group+age+sex, control reference, q<0.05), for method parity "
-            "with the CLR linear model (Table 1) and DESeq2 (Fig. 2). Left: significant taxa and their "
-            "coefficients (red ↑autism, blue ↑control); right: concordance across the three methods "
-            f"({mc_txt}). MaAsLin2 and the CLR linear model agree strongly (10 shared taxa); all three "
-            "methods share a core set (Methanobrevibacter smithii, Candidatus Sarcina troglodytae)."))
-
-        # ---------- Figure 4 — differential-taxa overlap (4-set) vs Chen et al. ---------- #
-        ov = read_csv(R("metagenomics", "taxa_overlap.csv"))
-        figure_page(pdf, "Figure 4 | Differential-taxa overlap: three methods vs Chen et al.", [
-            (R("metagenomics", "taxa_overlap_venn.png"), "a"),
-        ], ncols=1, bottom=0.14, caption=(
-            "Four-set overlap of ASD-associated taxa: our three differential methods (CLR-LM, DESeq2, "
-            "MaAsLin2) and the 19 species reported by Chen et al. (Cell Rep Med 2025). Names normalised "
-            "(dots/underscores/brackets/\"Candidatus\"/case) before matching; 6 of the 19 Chen species are "
-            "absent from our dataset and cannot overlap. No taxon is shared by all four sets; two are shared "
-            "by all three of our methods (Gordonibacter pamelaeae, Candidatus Sarcina troglodytae); the two "
-            "linear models (CLR-LM, MaAsLin2) share 10. Chen overlap is limited (CLR∩Chen: Parabacteroides "
-            "merdae; DESeq2∩Chen: 3 species), expected given cohort/region/method differences and taxon "
-            "reclassification (e.g. Prevotella copri -> Segatella copri). The side panel names every overlap."))
-
-        # ---------- Figure 5 — Age-stratified diversity ---------- #
-        ps = ""
-        if perm_ag is not None:
-            ps = "; ".join(f"{r.age_group} p={r.Aitchison_p:.3f} (n={int(r.n)})"
-                           for _, r in perm_ag.iterrows())
-        figure_page(pdf, "Figure 5 | Age-stratified diversity (developmental groups 0–7, 8–12, 13+)", [
-            (R("metagenomics", "alpha_by_agegroup.png"), "a"),
-            (R("metagenomics", "beta_by_agegroup.png"), "b"),
-        ], ncols=1, bottom=0.12, caption=(
-            "The gut microbiome matures with age, so samples were additionally analysed in three "
-            "developmental strata. (a) Alpha diversity (Shannon, Simpson, richness) by age group and "
-            "diagnosis; the group×age-group interaction was non-significant for every metric (no evidence "
-            "that diversity differences depend on age). (b) Within-stratum Aitchison PCoA + PERMANOVA: "
-            f"{ps}. The compositional difference is strongest in middle childhood (8–12) and weaker in the "
-            "youngest and oldest bands."))
-
-        # ---------- Figure 4 — Age-stratified differential abundance ---------- #
-        figure_page(pdf, "Figure 6 | Age-stratified differential taxa", [
-            (R("metagenomics", "differential_stratified.png"), "a"),
-        ], ncols=1, bottom=0.10, caption=(
-            "CLR effect sizes (autism−control, age/sex-adjusted) for the leading differential taxa, shown "
-            "for the whole cohort and within each developmental stratum (* = q<0.05 in that column). "
-            f"A group×age-group interaction test was significant for {n_int_mg} taxa, indicating the ASD "
-            "direction of effect is largely consistent across age while its magnitude varies by stage — "
-            "i.e. age modulates effect size, not direction."))
-
         # ---------- Figure 5 — Functional pathways ---------- #
-        figure_page(pdf, "Figure 7 | Functional pathways (HUMAnN)", [
+        figure_page(pdf, "Figure 1 | Functional pathways (HUMAnN)", [
             (R("metabolomics", "pca.png"), "a"),
             (R("metabolomics", "differential_volcano.png"), "b"),
             (R("metabolomics", "differential_top_pathways.png"), "c"),
@@ -397,7 +279,7 @@ def main():
                   f"predicts diagnosis at CV AUC={logreg_v['AUC']:.2f}, accuracy={logreg_v['accuracy']:.2f} "
                   f"({int(logreg_v['n_features'])} candidate features); bars are retained non-zero coefficients "
                   "(+ → autism)." if logreg_v is not None else "")
-        figure_page(pdf, "Figure 8 | Clinical characteristics", [
+        figure_page(pdf, "Figure 2 | Clinical characteristics", [
             (R("clinical", "age_sex_distribution.png"), "a"),
             (R("clinical", "missingness.png"), "b"),
             (R("clinical", "scores_heatmap.png"), "c"),
@@ -417,7 +299,7 @@ def main():
         xgb_cap = (f" (e) MOFA factors correlated with clinical variables (Spearman). (f) XGBoost trained "
                    f"on the factors predicts diagnosis at 5-fold CV AUC={xgb_v['AUC']:.2f}, "
                    f"accuracy={xgb_v['accuracy']:.2f}." if xgb_v is not None else "")
-        figure_page(pdf, "Figure 9 | MOFA2 unsupervised integration", [
+        figure_page(pdf, "Figure 3 | MOFA2 unsupervised integration", [
             (R("integration", "mofa", "variance_explained.png"), "a"),
             (R("integration", "mofa", "factor_scatter.png"), "b"),
             (R("integration", "mofa", f"weights_{top_mg}_metagenomics.png"), "c"),
@@ -434,7 +316,7 @@ def main():
         diablo_cap = ""
         if diablo_err is not None and "Overall.ER" in diablo_err.index:
             diablo_cap = f" CV weighted-vote error rate: {list(diablo_err.loc['Overall.ER'].round(2))}."
-        figure_page(pdf, "Figure 10 | DIABLO supervised integration (Y = group)", [
+        figure_page(pdf, "Figure 4 | DIABLO supervised integration (Y = group)", [
             (R("integration", "diablo", "sample_plot.png"), "a"),
             (R("integration", "diablo", "arrow_plot.png"), "b"),
             (R("integration", "diablo", "loadings_comp1.png"), "c"),
@@ -447,7 +329,7 @@ def main():
             "label is shown without overlap (red = positive, blue = negative correlation)."))
 
         # ---------- Figure 9 — DIABLO cross-block detail ---------- #
-        figure_page(pdf, "Figure 11 | DIABLO cross-block structure", [
+        figure_page(pdf, "Figure 5 | DIABLO cross-block structure", [
             (R("integration", "diablo", "circos.png"), "a"),
             (R("integration", "diablo", "cim.png"), "b"),
         ], ncols=1, bottom=0.10, caption=(
@@ -475,7 +357,7 @@ def main():
                        f"(40 most-variable taxa, |Pearson r|≥0.4): {int(nv.get('edges_autism',0))} vs "
                        f"{int(nv.get('edges_control',0))} edges ({int(nv.get('shared',0))} shared), "
                        "indicating limited group rewiring of strong co-abundances.")
-        figure_page(pdf, "Figure 12 | SNF, concordance, within-autism sPLS & differential network", [
+        figure_page(pdf, "Figure 6 | SNF, concordance, within-autism sPLS & differential network", [
             (R("integration", "snf", "snf_network.png"), "a"),
             (R("integration", "snf", "concordance_pls.png"), "b"),
             (R("integration", "snf", "within_autism_spls.png"), "c"),
@@ -506,7 +388,7 @@ def main():
                         f"({int(av.get('n_features_sig',0))} at q<0.05) — descriptive only, and "
                         f"circular by construction, since the clusters were derived from these same "
                         f"features; it names what distinguishes the subtypes, it does not test them.")
-        figure_page(pdf, "Figure 13 | ASD-only SNF (within-autism microbiome subtypes)", [
+        figure_page(pdf, "Figure 7 | ASD-only SNF (within-autism microbiome subtypes)", [
             (R("integration", "snf", "asd_snf_network.png"), "a"),
             (R("integration", "snf", "asd_snf_ordination.png"), "b"),
             (R("integration", "snf", "asd_cluster_scores.png"), "c"),
@@ -541,7 +423,7 @@ def main():
                          f"subtypes without a clinical signature. Power caveat - with 30 vs 69 "
                          f"samples and per-variable completeness often n~56-90, this excludes a "
                          f"strong clinical correlate, not a subtle one.")
-        figure_page(pdf, "Figure 14 | ASD microbiome subtypes vs clinical features (null result)", [
+        figure_page(pdf, "Figure 8 | ASD microbiome subtypes vs clinical features (null result)", [
             (R("integration", "snf", "asd_clinical_qq.png"), "a"),
             (R("integration", "snf", "asd_clinical_phist.png"), "b"),
             (R("integration", "snf", "asd_clinical_top.png"), "c"),
@@ -571,7 +453,7 @@ def main():
                         f"differ across clusters (Kruskal-Wallis, BH-FDR q<0.05). Both networks "
                         f"return the same partitions as the fixed-k=2 analyses, so Figures 12-13 "
                         f"are confirmed rather than superseded.")
-        figure_page(pdf, "Figure 15 | Optimal cluster number from the SNF Laplacian spectrum", [
+        figure_page(pdf, "Figure 9 | Optimal cluster number from the SNF Laplacian spectrum", [
             (R("integration", "snf", "eigengap_full.png"), "a"),
             (R("integration", "snf", "eigengap_asd.png"), "b"),
             (R("integration", "snf", "eigengap_clusters_full.png"), "c"),
@@ -611,7 +493,7 @@ def main():
                        f"the clinical family has now been tested at two values of k, which the "
                        f"FDR does not account for; and anticonvulsants are known to alter gut "
                        f"microbiota, so the direction of causality is open.")
-        figure_page(pdf, "Figure 16 | ASD-only SNF at the eigenvalue elbow (k=5)", [
+        figure_page(pdf, "Figure 10 | ASD-only SNF at the eigenvalue elbow (k=5)", [
             (R("integration", "snf", "asd_k5_network.png"), "a"),
             (R("integration", "snf", "asd_k5_ordination.png"), "b"),
             (R("integration", "snf", "asd_k5_scores.png"), "c"),
@@ -623,7 +505,7 @@ def main():
         # ============ AGE-GROUP-SPECIFIC MULTI-OMIC ANALYSIS ============ #
         # ---------- Figure 11 — HUMAnN per age group ---------- #
         pw_ps = _agg_txt(pw_perm_ag, lambda r: f"{r.age_group} p={r.PERMANOVA_p:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 17 | Age-group HUMAnN functional analysis", [
+        figure_page(pdf, "Figure 11 | Age-group HUMAnN functional analysis", [
             (R("metabolomics", "pw_beta_by_agegroup.png"), "a"),
             (R("metabolomics", "pw_differential_stratified.png"), "b"),
         ], ncols=1, bottom=0.12, caption=(
@@ -635,7 +517,7 @@ def main():
 
         # ---------- Figure 12 — MOFA per age group ---------- #
         mofa_ps = _agg_txt(mofa_ag, lambda r: f"{r.age_group}: {r.best_factor} q={r.q_best:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 18 | Age-group-specific MOFA2 integration", [
+        figure_page(pdf, "Figure 12 | Age-group-specific MOFA2 integration", [
             (R("integration", "mofa", "mofa_agegroup.png"), "a"),
         ], ncols=1, bottom=0.12, caption=(
             "A separate MOFA2 model was trained within each age group on the two CLR omics blocks; panels "
@@ -646,7 +528,7 @@ def main():
 
         # ---------- Figure 13 — DIABLO per age group ---------- #
         dia_ps = _agg_txt(diablo_ag, lambda r: f"{r.age_group}: BER={r.BER:.2f}, perm p={r.perm_p:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 19 | Age-group-specific DIABLO supervised integration", [
+        figure_page(pdf, "Figure 13 | Age-group-specific DIABLO supervised integration", [
             (R("integration", "diablo", "diablo_age_1.png"), "a"),
             (R("integration", "diablo", "diablo_age_2.png"), "b"),
             (R("integration", "diablo", "diablo_age_3.png"), "c"),
@@ -657,43 +539,8 @@ def main():
             "is significant in middle childhood (8–12) and a trend at 13+, mirroring the taxonomic PERMANOVA "
             "and confirming the ASD signal is strongest in mid-childhood."))
 
-        # ---------- Figure 14 — PATRIC pathogen validation ---------- #
-        figure_page(pdf, "Figure 20 | Validation of pathogen hits against PATRIC / BV-BRC", [
-            (R("metagenomics", "pathogen_validation.png"), "a"),
-        ], ncols=1, bottom=0.13, caption=(
-            "Each DESeq2-significant species was queried against the live BV-BRC (PATRIC) database; a species "
-            "was deemed disease-confirmed if >=1 genome carried a curated `disease` annotation (commensals "
-            f"return none). Left: the {n_patric_conf} PATRIC disease-confirmed species among the DESeq2 hits, "
-            "with effect size (red ↑autism, blue ↑control), point size ∝ number of disease records, and the "
-            "top associated disease in brackets — confirmed pathogens (Clostridioides difficile, Streptococcus "
-            "pneumoniae, Clostridium perfringens, Campylobacter jejuni, Escherichia coli, …) are uniformly "
-            "enriched in ASD. Right: validation of the earlier offline genus-level flags — only "
-            f"{n_flag_conf}/{n_flag_tot} were PATRIC-confirmed; the rest lacked a disease record or were "
-            "unresolved rare 'sp.' strains, so PATRIC both removes false positives and recovers true "
-            "pathogens the genus heuristic missed."))
-
-        # ---------- Figure 15 — within-control age-group taxa ---------- #
-        cap = read_csv(R("metagenomics", "control_age_pairwise.csv"))
-        pair_txt = ""
-        if cap is not None:
-            pair_txt = "; ".join(
-                f"{c.replace('_vs_',' vs ')}: {int((g['qval'] < 0.05).sum())} sig"
-                for c, g in cap.groupby("comparison"))
-        figure_page(pdf, "Figure 21 | Developmental taxon changes within controls", [
-            (R("metagenomics", "control_age_taxa.png"), "a"),
-            (R("metagenomics", "control_age_pairwise.png"), "b"),
-        ], ncols=1, bottom=0.13, caption=(
-            "Neurotypical (control-only) age trajectory of the gut microbiome. (a) Top taxa by omnibus "
-            "Kruskal-Wallis across the three age groups (z-scored mean CLR; * q<0.05); "
-            f"{n_cad} significant after FDR. (b) Pairwise between-age-group differential abundance "
-            "(Mann-Whitney per taxon, BH-FDR within each contrast); volcanoes for 0-7 vs 8-12, 8-12 vs 13+ "
-            f"and 0-7 vs 13+ (red up in the older band, blue down, grey n.s.). Significant taxa per "
-            f"contrast: {pair_txt or 'n/a'}. At these stratum sizes the control microbiome shows no strong "
-            "single-species age signal, so ASD group differences are not explained by a dominant "
-            "developmental taxon trajectory."))
-
         # ---------- Figure 16 — autism-only MOFA2 ---------- #
-        figure_page(pdf, "Figure 22 | Autism-only MOFA2 (factor–symptom structure)", [
+        figure_page(pdf, "Figure 14 | Autism-only MOFA2 (factor–symptom structure)", [
             (R("integration", "mofa", "mofa_autism.png"), "a"),
         ], ncols=1, bottom=0.14, caption=(
             "MOFA2 retrained on the autism samples only (two CLR omics blocks). Left: variance explained "

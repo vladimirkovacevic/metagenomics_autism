@@ -49,7 +49,6 @@ def main():
     cov = pd.concat([group, age, sex], axis=1)
     cov["age_group"] = C.age_group(age).astype(object)   # 0-7 / 8-12 / 13+
     cov["age_flag"] = [s in AGE_FLAG_SAMPLES for s in cov.index]
-    cov.to_csv(os.path.join(C.PRE, "covariates.tsv"), sep="\t")
     log.info("covariates: %d samples | age missing=%d | sex missing=%d | flagged=%s",
              len(cov), int(age.isna().sum()), int(sex.isna().sum()), AGE_FLAG_SAMPLES)
     log.info("group counts: %s", group.value_counts().to_dict())
@@ -65,6 +64,22 @@ def main():
     counts.index.name = "taxon"
     counts.to_csv(os.path.join(C.PRE, "metagenomics_counts.tsv"), sep="\t")
     log.info("metagenomics counts (for DESeq2): %d taxa x %d samples", *counts.shape)
+
+    # ----- sequencing depth covariate -------------------------------------- #
+    # Total classified Bracken reads per sample, as log10. Carried into
+    # covariates.tsv so every model can adjust for it: CLR removes the
+    # compositional constraint but NOT the fact that deeper samples detect more
+    # taxa, which is the artifact that dominated the HUMAnN block.
+    depth = counts.sum(axis=0).reindex(cov.index)
+    cov["depth"] = depth
+    cov["log_depth"] = np.log10(depth.replace(0, np.nan))
+    cov.to_csv(os.path.join(C.PRE, "covariates.tsv"), sep="\t")
+    log.info("sequencing depth: median %.3g reads (min %.3g, max %.3g); log10 range %.2f-%.2f",
+             depth.median(), depth.min(), depth.max(),
+             cov["log_depth"].min(), cov["log_depth"].max())
+    rich = (mg > 0).sum(axis=1).reindex(cov.index)
+    log.info("depth vs taxon richness: Pearson r=%.3f (how much detection tracks depth)",
+             cov["log_depth"].corr(rich))
 
     # ----- metagenomics (relative abundance / CLR) ------------------------ #
     mg_filt = filter_compositional(mg, PREVALENCE, MIN_MEAN_ABUND)

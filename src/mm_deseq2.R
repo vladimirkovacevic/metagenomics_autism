@@ -27,10 +27,18 @@ counts <- counts[, keep_s]; cov <- cov[keep_s, ]
 cov$group <- relevel(factor(cov$group), ref = "control")   # +log2FC = up in autism
 cov$sex <- factor(cov$sex)
 
-# prefilter very low-count taxa
-counts <- counts[rowSums(counts) >= 10, ]
-log("DESeq2 input: %d taxa x %d samples (%s)", nrow(counts), ncol(counts),
-    paste(levels(cov$group), collapse = "/"))
+# Use the SAME filtered taxon set as the CLR linear model and MaAsLin2
+# (prevalence >=10% and mean relative abundance >=1e-4, from mm_preprocess.py),
+# so the three differential methods are compared on identical features.
+filt <- read.delim(file.path(PRE, "metagenomics_filt.tsv"),
+                   row.names = 1, check.names = FALSE)
+keep_t <- colnames(filt)
+missing <- setdiff(keep_t, rownames(counts))
+if (length(missing)) log("WARNING: %d filtered taxa absent from counts: %s",
+                         length(missing), paste(head(missing, 5), collapse = ", "))
+counts <- counts[intersect(keep_t, rownames(counts)), , drop = FALSE]
+log("DESeq2 input: %d taxa x %d samples (%s) -- shared filtered set",
+    nrow(counts), ncol(counts), paste(levels(cov$group), collapse = "/"))
 
 dds <- DESeqDataSetFromMatrix(countData = counts, colData = cov,
                               design = ~ age + sex + group)

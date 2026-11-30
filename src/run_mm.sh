@@ -23,6 +23,9 @@ echo "[13/14] DIABLO per age group (R)";     Rscript src/mm_integration_diablo_a
 echo "[13b/14] taxa overlap vs literature";  $PY src/mm_taxa_overlap.py
 echo "[13c/14] gene-family differential";    $PY src/mm_genefamilies.py
 echo "[13d/14] pathway species contribs";    $PY src/mm_pathway_contributions.py
-echo "[13e/14] MaAsLin2 (R)";                Rscript src/mm_maaslin2.R
-echo "[14/14] final PDF report";             $PY src/mm_report.py
-echo "Done -> data/multiomics_report.pdf"
+echo "[13e/14] ANCOM-BC2 (R)";               Rscript src/mg_ancombc.R
+echo "[13f/14] WGCNA co-abundance (R)";      Rscript src/mg_wgcna.R
+echo "[13g/14] adonis2 + betadisper (R)";    Rscript src/mg_betadiv.R
+echo "[13h/14] methanogen carriage";         $PY src/mg_methanogen.py
+echo "[14/14] PDF reports";                  $PY src/mm_report.py; $PY src/mg_report.py
+echo "Done -> data/metagenomics_report.pdf (taxonomy) + data/multiomics_report.pdf (cross-block)"

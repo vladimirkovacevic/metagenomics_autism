@@ -1,0 +1,110 @@
+#!/usr/bin/env Rscript
+# ANCOM-BC2 differential abundance on the shared filtered taxon set.
+#
+# Why a third method, and why this one: the CLR linear model and MaAsLin2 are
+# both log-ratio models and agreed at r=0.994 on their coefficients, so they
+# were effectively one method counted twice. MaAsLin2 has been retired and
+# ANCOM-BC2 replaces it, because it differs structurally rather than cosmetically:
+#   * it estimates and corrects the per-sample SAMPLING FRACTION (compositional
+#     bias) explicitly, rather than assuming a log-ratio reference;
+#   * it handles STRUCTURAL ZEROS — taxa absent from an entire group — which is
+#     exactly the presence/absence pattern that defines Methanobrevibacter here
+#     and which log-ratio models handle badly via pseudocounts;
+#   * it controls the mdFDR across the group comparison.
+#
+# NOTE on sequencing depth: it is deliberately NOT in fix_formula. ANCOM-BC2's
+# sampling-fraction estimation IS the depth correction; adding log_depth as well
+# would double-correct. The CLR linear model, which has no such mechanism, does
+# adjust for it.
+#
+# Output -> results/metagenomics/ancombc/
+suppressPackageStartupMessages(library(ANCOMBC))
+options(stringsAsFactors = FALSE)
+
+ROOT <- normalizePath(file.path(dirname(sub("--file=", "",
+        grep("--file=", commandArgs(FALSE), value = TRUE)[1])), ".."))
+PRE <- file.path(ROOT, "results", "preprocessed")
+OUT <- file.path(ROOT, "results", "metagenomics", "ancombc")
+dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
+logf <- file.path(ROOT, "results", "logs", "ancombc.log"); cat("", file = logf)
+log <- function(...) { m <- sprintf(...); ts <- format(Sys.time(), "%H:%M:%S")
+  cat(ts, "| ancombc |", m, "\n"); cat(ts, "| ancombc |", m, "\n", file = logf, append = TRUE) }
+
+counts <- as.matrix(read.delim(file.path(PRE, "metagenomics_counts.tsv"),
+                               row.names = 1, check.names = FALSE))
+filt <- read.delim(file.path(PRE, "metagenomics_filt.tsv"), row.names = 1, check.names = FALSE)
+cov <- read.delim(file.path(PRE, "covariates.tsv"), row.names = 1, check.names = FALSE)
+
+# identical filtered taxon set to the CLR linear model and DESeq2
+counts <- counts[intersect(colnames(filt), rownames(counts)), , drop = FALSE]
+cov <- cov[colnames(counts), ]
+cov$age <- as.numeric(cov$age)
+cov$group <- factor(cov$group, levels = c("control", "autism"))  # +LFC = up in autism
+cov$sex <- factor(cov$sex)
+keep <- !is.na(cov$age) & !is.na(cov$sex) & !is.na(cov$group)
+counts <- counts[, keep]; cov <- cov[keep, ]
+log("ANCOM-BC2 input: %d taxa x %d samples (shared filtered set)", nrow(counts), ncol(counts))
+
+# A plain counts matrix + meta_data is enough for ancombc2, so neither phyloseq
+# nor TreeSummarizedExperiment has to be installed.
+
+set.seed(1)
+res <- ancombc2(data = counts, taxa_are_rows = TRUE, meta_data = cov,
+                fix_formula = "age + sex + group", rand_formula = NULL,
+                p_adj_method = "BH", prv_cut = 0, lib_cut = 0,
+                group = "group", struc_zero = TRUE, neg_lb = FALSE,
+                alpha = 0.05, n_cl = 1, verbose = FALSE,
+                global = FALSE, pairwise = FALSE, dunnet = FALSE, trend = FALSE)
+
+r <- res$res
+cn <- function(pat) grep(pat, colnames(r), value = TRUE)[1]
+out <- data.frame(
+  taxon = r[[cn("^taxon$")]],
+  lfc   = r[[cn("^lfc_groupautism$")]],
+  se    = r[[cn("^se_groupautism$")]],
+  W     = r[[cn("^W_groupautism$")]],
+  pval  = r[[cn("^p_groupautism$")]],
+  qval  = r[[cn("^q_groupautism$")]],
+  diff  = r[[cn("^diff_groupautism$")]],
+  passed_ss = if (length(cn("^passed_ss_groupautism$")))
+                r[[cn("^passed_ss_groupautism$")]] else NA)
+out <- out[order(out$qval), ]
+write.csv(out, file.path(OUT, "ancombc2_results.csv"), row.names = FALSE)
+
+sig <- out[!is.na(out$qval) & out$qval < 0.05, ]
+nz <- if (!is.null(res$zero_ind)) sum(rowSums(res$zero_ind[, -1, drop = FALSE]) > 0) else 0
+log("ANCOM-BC2: %d taxa significant at q<0.05 (%d structural zeros detected)", nrow(sig), nz)
+if (nrow(sig)) log("top: %s", paste(head(sprintf("%s (LFC=%+.2f, q=%.3g)",
+    sig$taxon, sig$lfc, sig$qval), 6), collapse = "; "))
+write.csv(data.frame(n_taxa = nrow(out), n_sig = nrow(sig), n_struct_zero = nz),
+          file.path(OUT, "ancombc2_summary.csv"), row.names = FALSE)
+
+# ---- volcano ---- #
+png(file.path(OUT, "ancombc2_volcano.png"), width = 1200, height = 1000, res = 170)
+par(mar = c(4.2, 4.2, 3, 1))
+vcol <- ifelse(is.na(out$qval) | out$qval >= 0.05, "#B0B0B0",
+               ifelse(out$lfc > 0, "#d7191c", "#2c7bb6"))
+plot(out$lfc, -log10(out$pval), pch = 16, cex = 0.7, col = vcol,
+     xlab = "ANCOM-BC2 log fold change (autism vs control)", ylab = expression(-log[10](p)),
+     main = sprintf("ANCOM-BC2 volcano (%d taxa, %d at q<0.05)", nrow(out), nrow(sig)))
+abline(v = 0, col = "grey70", lwd = 0.6)
+if (nrow(sig)) abline(h = -log10(max(sig$pval, na.rm = TRUE)), lty = 2, col = "grey50")
+dev.off()
+
+# ---- top taxa ---- #
+png(file.path(OUT, "ancombc2_top.png"), width = 1300, height = 1000, res = 170)
+par(mar = c(4.2, 14, 3, 1))
+if (nrow(sig) > 0) {
+  tt <- sig[order(abs(sig$lfc), decreasing = TRUE), ]
+  tt <- tt[seq_len(min(20, nrow(tt))), ]
+  tt <- tt[order(tt$lfc), ]
+  barplot(tt$lfc, horiz = TRUE, names.arg = substr(tt$taxon, 1, 34), las = 1,
+          col = ifelse(tt$lfc > 0, "#d7191c", "#2c7bb6"), cex.names = 0.7,
+          xlab = "ANCOM-BC2 log fold change (autism vs control)",
+          main = sprintf("Top ANCOM-BC2 taxa by |LFC| (q<0.05, n=%d)", nrow(sig)))
+  abline(v = 0, lwd = 0.6)
+} else {
+  plot.new(); text(0.5, 0.5, "no taxa at q<0.05")
+}
+dev.off()
+log("ANCOM-BC2 complete -> %s", OUT)
