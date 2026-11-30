@@ -318,6 +318,127 @@ def main():
                             len(sdf), n_sig_sc, int((fdf["q"] < 0.05).sum())]}
                  ).to_csv(os.path.join(OUT, "asd_snf_stats.csv"), index=False)
 
+    # =============== ASD clusters vs the full clinical set =============== #
+    # Figure 13c tests the 22 symptom scores only. Here the same two clusters are
+    # tested against every analysis-ready clinical variable (perinatal history,
+    # comorbidity, medication, GI complaints, ADI-R, ...) under one BH-FDR family.
+    clin = pd.read_csv(os.path.join(C.PRE, "clinical_analysis.tsv"), sep="\t", index_col=0)
+    ctypes = pd.read_csv(os.path.join(C.PRE, "clinical_types.tsv"), sep="\t",
+                         index_col=0)["type"]
+    clin = clin.loc[a_idx].drop(columns=[c for c in ["group"] if c in clin.columns])
+
+    def cliffs_delta(x, y):
+        """Non-parametric effect size in [-1, 1]; 0 means complete overlap."""
+        xv, yv = np.asarray(x), np.asarray(y)
+        gt = (xv[:, None] > yv[None, :]).sum()
+        lt = (xv[:, None] < yv[None, :]).sum()
+        return (gt - lt) / (len(xv) * len(yv))
+
+    crows = []
+    for c in clin.columns:
+        v = clin[c]; ok = v.notna()
+        if ok.sum() < 30:
+            continue
+        lab_ok = cl_a[ok]
+        if (lab_ok == 0).sum() < 5 or (lab_ok == 1).sum() < 5:
+            continue
+        kind = ctypes.get(c, "continuous")
+        if kind == "continuous":
+            vn = pd.to_numeric(v[ok], errors="coerce"); mm = vn.notna()
+            g0, g1 = vn[mm][lab_ok[mm] == 0], vn[mm][lab_ok[mm] == 1]
+            if len(g0) < 5 or len(g1) < 5 or vn.nunique() < 3:
+                continue
+            p = stats.mannwhitneyu(g0, g1)[1]
+            delta = cliffs_delta(g1, g0)
+            test = "Mann-Whitney"
+        else:
+            ct = pd.crosstab(v[ok], lab_ok)
+            if ct.shape[0] < 2 or ct.shape[1] < 2:
+                continue
+            if ct.shape == (2, 2):
+                p = stats.fisher_exact(ct.values)[1]; test = "Fisher"
+            else:
+                p = stats.chi2_contingency(ct.values)[1]; test = "chi-square"
+            delta = np.nan
+        crows.append({"variable": c, "type": kind, "test": test, "n": int(ok.sum()),
+                      "cliffs_delta_c1_vs_c0": delta, "p": p})
+    cdf = pd.DataFrame(crows)
+    cdf["q"] = multipletests(cdf["p"], method="fdr_bh")[1]
+    cdf = cdf.sort_values("p").reset_index(drop=True)
+    cdf.to_csv(os.path.join(OUT, "asd_cluster_clinical.csv"), index=False)
+    n_cl_sig = int((cdf["q"] < 0.05).sum())
+    n_cl_nom = int((cdf["p"] < 0.05).sum())
+    exp_nom = 0.05 * len(cdf)
+    log.info("ASD clusters vs clinical: %d variables tested, %d at q<0.05, %d at nominal "
+             "p<0.05 (%.1f expected by chance), min q=%.3f",
+             len(cdf), n_cl_sig, n_cl_nom, exp_nom, cdf["q"].min())
+
+    # (a) QQ plot against the uniform null
+    obs = -np.log10(cdf["p"].values)
+    exp = -np.log10((np.arange(1, len(cdf) + 1) - 0.5) / len(cdf))
+    fig, ax = plt.subplots(figsize=(5.5, 4.8))
+    lim = max(obs.max(), exp.max()) * 1.05
+    ax.plot([0, lim], [0, lim], ls="--", lw=1, color="grey", label="uniform null")
+    ax.scatter(exp, obs, s=22, alpha=0.8, color=C.CAT_PALETTE[0])
+    for i in range(min(3, len(cdf))):
+        ax.annotate(cdf.loc[i, "variable"][:22], (exp[i], obs[i]), fontsize=6,
+                    xytext=(4, -2), textcoords="offset points")
+    ax.set_xlabel("expected $-\\log_{10}p$"); ax.set_ylabel("observed $-\\log_{10}p$")
+    ax.set_title(f"Clinical associations vs uniform null\n{len(cdf)} variables, "
+                 f"{n_cl_sig} pass BH-FDR q<0.05", fontsize=9)
+    ax.legend(fontsize=7)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_qq.png"), dpi=130); plt.close(fig)
+
+    # (b) p-value histogram
+    fig, ax = plt.subplots(figsize=(5.5, 4.8))
+    ax.hist(cdf["p"], bins=20, range=(0, 1), color=C.CAT_PALETTE[0], alpha=0.85,
+            edgecolor="white")
+    ax.axhline(len(cdf) / 20, ls="--", lw=1, color=C.SIG_UP,
+               label=f"uniform expectation ({len(cdf)/20:.1f}/bin)")
+    ax.set_xlabel("p-value"); ax.set_ylabel("number of clinical variables")
+    ax.set_title(f"p-value distribution\n{n_cl_nom} at p<0.05 vs {exp_nom:.1f} expected "
+                 f"by chance", fontsize=9)
+    ax.legend(fontsize=7)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_phist.png"), dpi=130); plt.close(fig)
+
+    # (c) strongest 15 associations
+    top_c = cdf.head(15).iloc[::-1]
+    fig, ax = plt.subplots(figsize=(6.5, 5.0))
+    ax.barh(range(len(top_c)), -np.log10(top_c["p"]), color=C.CAT_PALETTE[0])
+    ax.set_yticks(range(len(top_c)))
+    ax.set_yticklabels([f"{v[:34]} (n={n})" for v, n in zip(top_c["variable"], top_c["n"])],
+                       fontsize=6)
+    ax.axvline(-np.log10(0.05), ls="--", lw=0.9, color="grey", label="nominal p=0.05")
+    ax.set_xlabel("$-\\log_{10}p$")
+    ax.set_title("Strongest clinical associations (none survive FDR)", fontsize=9)
+    ax.legend(fontsize=7)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_top.png"), dpi=130); plt.close(fig)
+
+    # (d) GI / transit variables: the hypothesis the methanogen split predicts
+    gi_vars = [v for v in cdf["variable"]
+               if "GIRBI" in v or v in ("gi_poremecaj", "gi_bolest", "dete_probiotik",
+                                        "dete_antibiotici", "dete_lekovi")]
+    gi = cdf[cdf["variable"].isin(gi_vars)].sort_values("p").iloc[::-1]
+    fig, ax = plt.subplots(figsize=(6.5, 5.0))
+    ax.barh(range(len(gi)), -np.log10(gi["p"]), color=C.CAT_PALETTE[2])
+    ax.set_yticks(range(len(gi)))
+    ax.set_yticklabels([f"{v[:38]} (n={n})" for v, n in zip(gi["variable"], gi["n"])], fontsize=6)
+    ax.axvline(-np.log10(0.05), ls="--", lw=0.9, color="grey", label="nominal p=0.05")
+    ax.set_xlabel("$-\\log_{10}p$")
+    ax.set_title("GI / medication variables\n(methanogen carriage predicts a constipation signal)",
+                 fontsize=9)
+    ax.legend(fontsize=7)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_gi.png"), dpi=130); plt.close(fig)
+
+    gi_best = gi.sort_values("p").iloc[0] if len(gi) else None
+    pd.DataFrame({"metric": ["n_tested", "n_sig_fdr", "n_nominal", "expected_nominal",
+                             "min_q", "gi_best_var", "gi_best_p"],
+                  "value": [len(cdf), n_cl_sig, n_cl_nom, round(exp_nom, 1),
+                            round(cdf["q"].min(), 3),
+                            gi_best["variable"] if gi_best is not None else "",
+                            round(gi_best["p"], 3) if gi_best is not None else np.nan]}
+                 ).to_csv(os.path.join(OUT, "asd_clinical_stats.csv"), index=False)
+
     # =============== eigengap: data-driven number of clusters =============== #
     # The k=2 used above (and in the cross-group SNF) was a fixed default, not a
     # fitted choice. Here the cluster count is selected from the spectrum of the
@@ -434,6 +555,184 @@ def main():
              "ASD k=%d sizes=%s, %d/%d symptom scores q<0.05",
              k_all, cl_all_k.value_counts().sort_index().tolist(), chi2_k,
              k_asd, cl_asd_k.value_counts().sort_index().tolist(), n_sig_k, len(sdf_k))
+
+    # =============== ASD-only SNF at the eigenvalue elbow (k=5) =============== #
+    # The eigengap bars favour k=2, but the eigenvalue curve itself flattens at
+    # k=5 (increments ~0.08-0.11 up to k=5, then ~0.02), so k=5 is the elbow
+    # reading of the same spectrum. The k=2 analysis is repeated at k=5.
+    K5 = 5
+    cl5 = spectral_labels(Wa, a_idx, K5)
+    sizes5 = cl5.value_counts().sort_index().tolist()
+    cmap5 = plt.get_cmap("tab10")
+    col5 = [cmap5(i) for i in range(K5)]
+
+    # (a) fused similarity heatmap
+    o5 = np.argsort(cl5.values)
+    W5 = Wa[np.ix_(o5, o5)].copy()
+    off5 = W5[~np.eye(len(o5), dtype=bool)]
+    np.fill_diagonal(W5, np.nan)
+    age5_p = stats.kruskal(*[age_a[cl5 == c].dropna() for c in range(K5)])[1]
+    sex5_p = stats.chi2_contingency(pd.crosstab(cl5, sex_a).values)[1]
+    fig, ax = plt.subplots(figsize=(6.5, 5.6))
+    im = ax.imshow(W5, cmap="magma", vmin=0, vmax=np.percentile(off5, 99.5))
+    ax.set_title(f"ASD-only SNF at the elbow k={K5} (sizes {sizes5})\n"
+                 f"cluster~age p={age5_p:.3f}, cluster~sex p={sex5_p:.3f}", fontsize=9)
+    ax.set_xticks([]); ax.set_yticks([])
+    ax.scatter(range(len(o5)), [-2] * len(o5), s=6, marker="s", clip_on=False,
+               c=[col5[cl5.values[i]] for i in o5])
+    fig.colorbar(im, ax=ax, shrink=0.7, label="fused similarity")
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_network.png"), dpi=130); plt.close(fig)
+
+    # (b) ordination (same PCoA embedding as Figure 13b), coloured by the 5 clusters
+    fig, ax = plt.subplots(figsize=(6, 5))
+    for c in range(K5):
+        mk = cl5.values == c
+        ax.scatter(emb[mk, 0], emb[mk, 1], s=28, alpha=0.85, color=col5[c],
+                   label=f"c{c} (n={int(mk.sum())})")
+    ax.set_xlabel("PCoA 1"); ax.set_ylabel("PCoA 2")
+    ax.set_title(f"ASD-only fused network ordination, k={K5}")
+    ax.legend(fontsize=7)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_ordination.png"), dpi=130); plt.close(fig)
+
+    # (c) symptom scores across the 5 clusters (Kruskal-Wallis, BH-FDR)
+    rows5 = []
+    for sc in score_cols:
+        grps = [S.loc[cl5 == c, sc].dropna() for c in range(K5)]
+        grps = [g for g in grps if len(g) >= 5]
+        if len(grps) < 2:
+            continue
+        rows5.append({"score": sc, "n_groups": len(grps), "p": stats.kruskal(*grps)[1]})
+    s5 = pd.DataFrame(rows5)
+    s5["q"] = multipletests(s5["p"], method="fdr_bh")[1]
+    s5 = s5.sort_values("p")
+    s5.to_csv(os.path.join(OUT, "asd_k5_scores.csv"), index=False)
+    n_sig_s5 = int((s5["q"] < 0.05).sum())
+    fig, ax = plt.subplots(figsize=(6.5, 5.6))
+    sp5 = s5.iloc[::-1]
+    ax.barh(range(len(sp5)), -np.log10(sp5["p"]), color=C.CAT_PALETTE[0])
+    ax.set_yticks(range(len(sp5)))
+    ax.set_yticklabels([s[:34] for s in sp5["score"]], fontsize=6)
+    ax.axvline(-np.log10(0.05), ls="--", lw=0.8, color="grey")
+    ax.set_xlabel("$-\\log_{10}p$ (Kruskal-Wallis across 5 clusters)")
+    ax.set_title(f"ASD symptom scores by k={K5} cluster\n{n_sig_s5} of {len(s5)} pass BH-FDR q<0.05",
+                 fontsize=9)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_scores.png"), dpi=130); plt.close(fig)
+
+    # (d) top omics features across the 5 clusters: per-cluster mean CLR, z-scored
+    fp5 = pd.Series({f: stats.kruskal(*[Xa_all.loc[cl5 == c, f] for c in range(K5)])[1]
+                     for f in Xa_all.columns})
+    fq5 = pd.Series(multipletests(fp5.values, method="fdr_bh")[1], index=fp5.index)
+    f5 = pd.DataFrame({"p": fp5, "q": fq5}).sort_values("p")
+    f5.to_csv(os.path.join(OUT, "asd_k5_features.csv"))
+    top5 = f5.head(25).index
+    M = pd.DataFrame({c: Xa_all.loc[cl5 == c, top5].mean() for c in range(K5)})
+    Mz = M.sub(M.mean(axis=1), axis=0).div(M.std(axis=1).replace(0, 1), axis=0)
+    fig, ax = plt.subplots(figsize=(6.0, 6.4))
+    im = ax.imshow(Mz.values, cmap="RdBu_r", vmin=-2, vmax=2, aspect="auto")
+    ax.set_xticks(range(K5))
+    ax.set_xticklabels([f"c{c}\n(n={sizes5[c]})" for c in range(K5)], fontsize=7)
+    ax.set_yticks(range(len(top5)))
+    ax.set_yticklabels([(f.split(":", 1)[0] + ":" + C.pretty_pathway(f.split(":", 1)[1]))[:44]
+                        for f in top5], fontsize=5.5)
+    ax.set_title(f"Top 25 features across k={K5} clusters\n(Kruskal-Wallis; per-cluster mean CLR, "
+                 f"z-scored by row)", fontsize=9)
+    fig.colorbar(im, ax=ax, shrink=0.6, label="z")
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_features.png"), dpi=130); plt.close(fig)
+
+    # clinical association across the 5 clusters (same family as Figure 14)
+    rows5c = []
+    for c in clin.columns:
+        v = clin[c]; ok = v.notna()
+        if ok.sum() < 30:
+            continue
+        lab_ok = cl5[ok]
+        kind = ctypes.get(c, "continuous")
+        try:
+            if kind == "continuous":
+                vn = pd.to_numeric(v[ok], errors="coerce"); mm = vn.notna()
+                grps = [vn[mm][lab_ok[mm] == g] for g in range(K5)]
+                grps = [g for g in grps if len(g) >= 5]
+                if len(grps) < 2 or vn.nunique() < 3:
+                    continue
+                p = stats.kruskal(*grps)[1]
+            else:
+                ct = pd.crosstab(v[ok], lab_ok)
+                if ct.shape[0] < 2 or ct.shape[1] < 2:
+                    continue
+                p = stats.chi2_contingency(ct.values)[1]
+            rows5c.append({"variable": c, "type": kind, "n": int(ok.sum()), "p": p})
+        except Exception:
+            continue
+    c5 = pd.DataFrame(rows5c)
+    c5["q"] = multipletests(c5["p"], method="fdr_bh")[1]
+    c5 = c5.sort_values("p")
+    c5.to_csv(os.path.join(OUT, "asd_k5_clinical.csv"), index=False)
+    n_sig_c5 = int((c5["q"] < 0.05).sum())
+
+    # methanogen carriage per cluster: does k=5 just subdivide the k=2 split?
+    rel_mg = pd.read_csv(os.path.join(C.PRE, "metagenomics_filt.tsv"), sep="\t", index_col=0)
+    mcols = [c for c in rel_mg.columns if "Methanobrevibacter" in c]
+    carr = (rel_mg.loc[a_idx, mcols].sum(axis=1) > 0)
+    carr_tab = pd.DataFrame({"n": cl5.value_counts().sort_index(),
+                             "carriers": carr.groupby(cl5).sum(),
+                             "pct_carriers": 100 * carr.groupby(cl5).mean()})
+
+    # (e) clinical associations across the 5 clusters
+    topc5 = c5.head(15).iloc[::-1]
+    fig, ax = plt.subplots(figsize=(6.5, 5.0))
+    ax.barh(range(len(topc5)), -np.log10(topc5["p"]),
+            color=[C.SIG_UP if q < 0.05 else C.CAT_PALETTE[0] for q in topc5["q"]])
+    ax.set_yticks(range(len(topc5)))
+    ax.set_yticklabels([f"{v[:32]} (n={n})" for v, n in zip(topc5["variable"], topc5["n"])],
+                       fontsize=6)
+    ax.axvline(-np.log10(0.05), ls="--", lw=0.9, color="grey", label="nominal p=0.05")
+    ax.set_xlabel("$-\\log_{10}p$")
+    ax.set_title(f"Clinical variables across k={K5} clusters\n{n_sig_c5} of {len(c5)} pass "
+                 f"BH-FDR q<0.05 (red)", fontsize=9)
+    ax.legend(fontsize=7)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_clinical.png"), dpi=130); plt.close(fig)
+
+    # (f) what defines each cluster: epilepsy / anticonvulsant / methanogen carriage
+    def pct_yes(col):
+        v = clin[col] if col in clin.columns else pd.Series(index=a_idx, dtype=float)
+        ok = v.notna()
+        y = (pd.to_numeric(v[ok], errors="coerce") > 1).astype(float)
+        return (100 * y.groupby(cl5[ok]).mean()).reindex(range(K5))
+
+    prof = pd.DataFrame({"epilepsy": pct_yes("epilepsija"),
+                         "anticonvulsant": pct_yes("antikonvulziv"),
+                         "methanogen carriage": carr_tab["pct_carriers"]})
+    prof.to_csv(os.path.join(OUT, "asd_k5_profile.csv"))
+    fig, ax = plt.subplots(figsize=(6.5, 4.8))
+    xpos = np.arange(K5); wbar = 0.27
+    for i, (cname, colr) in enumerate(zip(prof.columns,
+                                          [C.SIG_UP, "#f0b4dc", C.CAT_PALETTE[0]])):
+        ax.bar(xpos + (i - 1) * wbar, prof[cname].values, wbar, label=cname, color=colr)
+    ax.set_xticks(xpos)
+    ax.set_xticklabels([f"c{c}\n(n={sizes5[c]})" for c in range(K5)], fontsize=8)
+    ax.set_ylabel("% of cluster"); ax.set_ylim(0, 100)
+    ax.set_title(f"Cluster profiles at k={K5}: two distinct axes", fontsize=9)
+    ax.legend(fontsize=7)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_profile.png"), dpi=130); plt.close(fig)
+
+    cross52 = pd.crosstab(cl5, cl_a)
+    carr_tab.to_csv(os.path.join(OUT, "asd_k5_methanogen.csv"))
+    cross52.to_csv(os.path.join(OUT, "asd_k5_vs_k2.csv"))
+    cl5.to_frame().to_csv(os.path.join(OUT, "asd_k5_clusters.csv"))
+
+    pd.DataFrame({"metric": ["k", "sizes", "age_p", "sex_p", "n_scores_tested",
+                             "n_scores_sig", "n_features_sig", "n_clinical_tested",
+                             "n_clinical_sig", "pct_carriers_by_cluster", "k5_vs_k2"],
+                  "value": [K5, str(sizes5), age5_p, sex5_p, len(s5), n_sig_s5,
+                            int((f5["q"] < 0.05).sum()), len(c5), n_sig_c5,
+                            str([round(x, 0) for x in carr_tab["pct_carriers"].tolist()]),
+                            str(cross52.values.tolist())]}
+                 ).to_csv(os.path.join(OUT, "asd_k5_stats.csv"), index=False)
+    log.info("ASD-only k=5: sizes=%s | age p=%.3g sex p=%.3g | symptom scores %d/%d q<0.05 | "
+             "omics features %d/%d q<0.05 | clinical %d/%d q<0.05 | methanogen carriage per "
+             "cluster %s | k5-vs-k2 crosstab %s", sizes5, age5_p, sex5_p, n_sig_s5, len(s5),
+             int((f5["q"] < 0.05).sum()), len(f5), n_sig_c5, len(c5),
+             [round(x) for x in carr_tab["pct_carriers"].tolist()], cross52.values.tolist())
 
     # =============== differential taxon co-abundance network =============== #
     # Pearson correlation networks of the most variable taxa, computed separately

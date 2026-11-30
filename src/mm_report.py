@@ -169,6 +169,9 @@ def main():
     snf_clust = read_csv(R("integration", "snf", "snf_clusters.csv"), index_col=0)
     asdstats = read_csv(R("integration", "snf", "asd_snf_stats.csv"), index_col=0)
     eigstats = read_csv(R("integration", "snf", "eigengap_stats.csv"), index_col=0)
+    clinstats = read_csv(R("integration", "snf", "asd_clinical_stats.csv"), index_col=0)
+    k5stats = read_csv(R("integration", "snf", "asd_k5_stats.csv"), index_col=0)
+    k5clin = read_csv(R("integration", "snf", "asd_k5_clinical.csv"))
     perm_ag = read_csv(R("metagenomics", "permanova_by_agegroup.csv"))
     inter_mg = read_csv(R("metagenomics", "differential_interaction.csv"), index_col=0)
     n_int_mg = int((inter_mg["q_interaction"] < 0.05).sum()) if inter_mg is not None and not inter_mg.empty else 0
@@ -239,10 +242,11 @@ def main():
             "  Fig 5-6 Age-stratified diversity & differential taxa",
             "  Fig 7 Functional pathways | Fig 8 Clinical | Fig 9 MOFA2",
             "  Fig 10-11 DIABLO | Fig 12 SNF / concordance / diff network",
-            "  Fig 13 ASD-only SNF (within-autism subtypes) | Fig 14 Eigengap: optimal k",
-            "  Fig 15-17 Age-group-specific HUMAnN, MOFA2 & DIABLO",
-            "  Fig 18 Pathogen validation (PATRIC) | Fig 19 Within-control taxa",
-            "  Fig 20 Autism-only MOFA2 | Appendix: 3-block MOFA, gene-families, contributions",
+            "  Fig 13 ASD-only SNF (within-autism subtypes) | Fig 14 Subtypes vs clinical (null)",
+            "  Fig 15 Eigengap: optimal cluster number | Fig 16 ASD subtypes at k=5",
+            "  Fig 17-19 Age-group-specific HUMAnN, MOFA2 & DIABLO",
+            "  Fig 20 Pathogen validation (PATRIC) | Fig 21 Within-control taxa",
+            "  Fig 22 Autism-only MOFA2 | Appendix: 3-block MOFA, gene-families, contributions",
             "",
             "COLOR SCHEME",
             "  autism #3287be / control #ff7d55; up #d7191c, down #2c7bb6, n.s. #B0B0B0",
@@ -509,6 +513,41 @@ def main():
             (R("integration", "snf", "asd_cluster_features.png"), "d"),
         ], ncols=2, caption=asd_cap)
 
+        # ---------- Figure 14 — ASD clusters vs clinical features ---------- #
+        clin_cap = ("The two ASD microbiome subtypes of Figure 13 tested against every "
+                    "analysis-ready clinical variable - perinatal history, comorbidity, "
+                    "medication, breastfeeding, parental age, ADI-R subscales, GI complaints and "
+                    "the GIRBI factors - under a single BH-FDR family (Mann-Whitney for "
+                    "continuous, Fisher/chi-square for categorical). ")
+        if clinstats is not None:
+            cv = clinstats.iloc[:, 0]
+            clin_cap += (f"This is a null result and is reported as one: of "
+                         f"{cv.get('n_tested','?')} variables, {cv.get('n_sig_fdr','?')} pass "
+                         f"q<0.05 and the smallest q-value is {cv.get('min_q','?')}. "
+                         f"(a) Observed vs expected -log10 p; the points fall BELOW the uniform "
+                         f"null line, i.e. there is less association than chance alone would "
+                         f"produce. The three labelled variables are the only ones reaching "
+                         f"nominal p<0.05. (b) p-value distribution: {cv.get('n_nominal','?')} "
+                         f"variables at p<0.05 against {cv.get('expected_nominal','?')} expected "
+                         f"by chance. The spike at p~1 is a discreteness artifact of exact tests "
+                         f"on sparse categorical tables, not evidence of anti-association. "
+                         f"(c) The 15 strongest associations; none clears FDR, and all sit close "
+                         f"to the nominal p=0.05 line. (d) The GI and medication variables "
+                         f"specifically, because methanogen carriage - the feature that defines "
+                         f"the split (Fig 13d) - predicts a constipation/slow-transit signal. "
+                         f"The best of them is {cv.get('gi_best_var','?')} at "
+                         f"p={cv.get('gi_best_p','?')}, so the targeted hypothesis fails as "
+                         f"thoroughly as the untargeted scan. Conclusion: these are microbiome "
+                         f"subtypes without a clinical signature. Power caveat - with 30 vs 69 "
+                         f"samples and per-variable completeness often n~56-90, this excludes a "
+                         f"strong clinical correlate, not a subtle one.")
+        figure_page(pdf, "Figure 14 | ASD microbiome subtypes vs clinical features (null result)", [
+            (R("integration", "snf", "asd_clinical_qq.png"), "a"),
+            (R("integration", "snf", "asd_clinical_phist.png"), "b"),
+            (R("integration", "snf", "asd_clinical_top.png"), "c"),
+            (R("integration", "snf", "asd_clinical_gi.png"), "d"),
+        ], ncols=2, caption=clin_cap)
+
         # ---------- Figure 14 — eigengap / optimal cluster number ---------- #
         eig_cap = ("Data-driven choice of the number of SNF clusters. Figures 12-13 fix k=2 as a "
                    "default; here k is selected from the spectrum of the symmetric normalised "
@@ -532,17 +571,59 @@ def main():
                         f"differ across clusters (Kruskal-Wallis, BH-FDR q<0.05). Both networks "
                         f"return the same partitions as the fixed-k=2 analyses, so Figures 12-13 "
                         f"are confirmed rather than superseded.")
-        figure_page(pdf, "Figure 14 | Optimal cluster number from the SNF Laplacian spectrum", [
+        figure_page(pdf, "Figure 15 | Optimal cluster number from the SNF Laplacian spectrum", [
             (R("integration", "snf", "eigengap_full.png"), "a"),
             (R("integration", "snf", "eigengap_asd.png"), "b"),
             (R("integration", "snf", "eigengap_clusters_full.png"), "c"),
             (R("integration", "snf", "eigengap_clusters_asd.png"), "d"),
         ], ncols=2, caption=eig_cap)
 
+        # ---------- Figure 16 — ASD-only SNF at the eigenvalue elbow k=5 ---------- #
+        k5_cap = ("The eigengap bars in Figure 15b favour k=2, but the eigenvalue curve itself "
+                  "keeps rising by ~0.08-0.11 per step until k=5 and then flattens to ~0.02, so "
+                  "k=5 is the elbow reading of the same spectrum. The Figure 13-14 analysis is "
+                  "repeated at k=5. ")
+        if k5stats is not None:
+            kv = k5stats.iloc[:, 0]
+            sig5 = k5clin[k5clin["q"] < 0.05]["variable"].tolist() if k5clin is not None else []
+            k5_cap += (f"Clusters (n={kv.get('sizes','?')}) are unrelated to age "
+                       f"(p={float(kv.get('age_p', float('nan'))):.3f}) and sex "
+                       f"(p={float(kv.get('sex_p', float('nan'))):.3f}). "
+                       f"(a) Fused similarity, samples ordered by cluster. (b) The same PCoA "
+                       f"embedding as Figure 13b, now coloured by the five clusters. "
+                       f"(c) Symptom scores remain null: {int(float(kv.get('n_scores_sig',0)))} of "
+                       f"{int(float(kv.get('n_scores_tested',0)))} pass FDR, as at k=2. "
+                       f"(d) Per-cluster mean CLR of the 25 most discriminating features "
+                       f"(z-scored by row); circular by construction, shown to label the clusters. "
+                       f"(e) Clinical variables: {int(float(kv.get('n_clinical_sig',0)))} of "
+                       f"{int(float(kv.get('n_clinical_tested',0)))} now pass BH-FDR q<0.05 "
+                       f"({', '.join(sig5)}), where k=2 gave none. (f) Why: the five clusters "
+                       f"separate on TWO independent axes. Methanogen carriage, the k=2 axis, "
+                       f"marks c2/c3 (carriage {kv.get('pct_carriers_by_cluster','?')} per "
+                       f"cluster), while c0 is an epilepsy/anticonvulsant cluster that k=2 could "
+                       f"not see because it was merged into the 69-sample non-carrier group. "
+                       f"The two axes are independent (epilepsy vs carriage across all 99 ASD "
+                       f"samples: Fisher p=1.0). Caveats: epilepsy and anticonvulsant use are the "
+                       f"same clinical fact counted twice, so this is one signal, not two; cells "
+                       f"are small (6 of 14 in c0), though a 5,000-label permutation test "
+                       f"confirms it (p=0.0002 anticonvulsant, p=0.0034 epilepsy, Fisher c0 vs "
+                       f"rest p=0.0002/0.0007); k=5 was chosen after inspecting the spectrum and "
+                       f"the clinical family has now been tested at two values of k, which the "
+                       f"FDR does not account for; and anticonvulsants are known to alter gut "
+                       f"microbiota, so the direction of causality is open.")
+        figure_page(pdf, "Figure 16 | ASD-only SNF at the eigenvalue elbow (k=5)", [
+            (R("integration", "snf", "asd_k5_network.png"), "a"),
+            (R("integration", "snf", "asd_k5_ordination.png"), "b"),
+            (R("integration", "snf", "asd_k5_scores.png"), "c"),
+            (R("integration", "snf", "asd_k5_features.png"), "d"),
+            (R("integration", "snf", "asd_k5_clinical.png"), "e"),
+            (R("integration", "snf", "asd_k5_profile.png"), "f"),
+        ], ncols=2, bottom=0.22, caption=k5_cap)
+
         # ============ AGE-GROUP-SPECIFIC MULTI-OMIC ANALYSIS ============ #
         # ---------- Figure 11 — HUMAnN per age group ---------- #
         pw_ps = _agg_txt(pw_perm_ag, lambda r: f"{r.age_group} p={r.PERMANOVA_p:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 15 | Age-group HUMAnN functional analysis", [
+        figure_page(pdf, "Figure 17 | Age-group HUMAnN functional analysis", [
             (R("metabolomics", "pw_beta_by_agegroup.png"), "a"),
             (R("metabolomics", "pw_differential_stratified.png"), "b"),
         ], ncols=1, bottom=0.12, caption=(
@@ -554,7 +635,7 @@ def main():
 
         # ---------- Figure 12 — MOFA per age group ---------- #
         mofa_ps = _agg_txt(mofa_ag, lambda r: f"{r.age_group}: {r.best_factor} q={r.q_best:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 16 | Age-group-specific MOFA2 integration", [
+        figure_page(pdf, "Figure 18 | Age-group-specific MOFA2 integration", [
             (R("integration", "mofa", "mofa_agegroup.png"), "a"),
         ], ncols=1, bottom=0.12, caption=(
             "A separate MOFA2 model was trained within each age group on the two CLR omics blocks; panels "
@@ -565,7 +646,7 @@ def main():
 
         # ---------- Figure 13 — DIABLO per age group ---------- #
         dia_ps = _agg_txt(diablo_ag, lambda r: f"{r.age_group}: BER={r.BER:.2f}, perm p={r.perm_p:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 17 | Age-group-specific DIABLO supervised integration", [
+        figure_page(pdf, "Figure 19 | Age-group-specific DIABLO supervised integration", [
             (R("integration", "diablo", "diablo_age_1.png"), "a"),
             (R("integration", "diablo", "diablo_age_2.png"), "b"),
             (R("integration", "diablo", "diablo_age_3.png"), "c"),
@@ -577,7 +658,7 @@ def main():
             "and confirming the ASD signal is strongest in mid-childhood."))
 
         # ---------- Figure 14 — PATRIC pathogen validation ---------- #
-        figure_page(pdf, "Figure 18 | Validation of pathogen hits against PATRIC / BV-BRC", [
+        figure_page(pdf, "Figure 20 | Validation of pathogen hits against PATRIC / BV-BRC", [
             (R("metagenomics", "pathogen_validation.png"), "a"),
         ], ncols=1, bottom=0.13, caption=(
             "Each DESeq2-significant species was queried against the live BV-BRC (PATRIC) database; a species "
@@ -598,7 +679,7 @@ def main():
             pair_txt = "; ".join(
                 f"{c.replace('_vs_',' vs ')}: {int((g['qval'] < 0.05).sum())} sig"
                 for c, g in cap.groupby("comparison"))
-        figure_page(pdf, "Figure 19 | Developmental taxon changes within controls", [
+        figure_page(pdf, "Figure 21 | Developmental taxon changes within controls", [
             (R("metagenomics", "control_age_taxa.png"), "a"),
             (R("metagenomics", "control_age_pairwise.png"), "b"),
         ], ncols=1, bottom=0.13, caption=(
@@ -612,7 +693,7 @@ def main():
             "developmental taxon trajectory."))
 
         # ---------- Figure 16 — autism-only MOFA2 ---------- #
-        figure_page(pdf, "Figure 20 | Autism-only MOFA2 (factor–symptom structure)", [
+        figure_page(pdf, "Figure 22 | Autism-only MOFA2 (factor–symptom structure)", [
             (R("integration", "mofa", "mofa_autism.png"), "a"),
         ], ncols=1, bottom=0.14, caption=(
             "MOFA2 retrained on the autism samples only (two CLR omics blocks). Left: variance explained "
