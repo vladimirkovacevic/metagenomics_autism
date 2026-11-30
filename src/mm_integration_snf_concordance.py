@@ -41,13 +41,25 @@ def affinity(X, K=20, mu=0.5):
     knn_mean = np.sort(D, axis=1)[:, 1:K + 1].mean(axis=1)
     eps = (knn_mean[:, None] + knn_mean[None, :]) / 2 + 1e-10
     W = np.exp(-(D ** 2) / (mu * eps ** 2))
-    np.fill_diagonal(W, 0)
+    W = (W + W.T) / 2
+    np.fill_diagonal(W, 1.0)  # self-similarity retained (Wang et al.)
     return W
 
 
 def _norm(W):
+    """Row-normalise off-diagonal mass to 1/2 and pin the diagonal at 1/2.
+
+    Pinning the diagonal is what keeps the diffusion from converging to its
+    stationary distribution: with a zero diagonal and rows summing to 1 the
+    iteration is a plain random walk and after ~20 steps every row becomes
+    identical, wiping out all pairwise structure.
+    """
+    W = W.copy()
+    np.fill_diagonal(W, 0)
     s = W.sum(axis=1, keepdims=True); s[s == 0] = 1
-    return W / s
+    P = W / (2 * s)
+    np.fill_diagonal(P, 0.5)
+    return P
 
 
 def _sparse_knn(P, K=20):
@@ -55,7 +67,8 @@ def _sparse_knn(P, K=20):
     idx = np.argsort(-P, axis=1)[:, :K]
     for i in range(n):
         S[i, idx[i]] = P[i, idx[i]]
-    return _norm(S)
+    s = S.sum(axis=1, keepdims=True); s[s == 0] = 1
+    return S / s
 
 
 def snf(views, K=20, t=20):
@@ -67,7 +80,8 @@ def snf(views, K=20, t=20):
             others = sum(Ps[j] for j in range(len(Ps)) if j != i) / (len(Ps) - 1)
             newP.append(Ss[i] @ others @ Ss[i].T)
         Ps = [_norm(p) for p in newP]
-    return sum(Ps) / len(Ps)
+    W = _norm(sum(Ps) / len(Ps))
+    return (W + W.T) / 2
 
 
 def main():
@@ -90,12 +104,18 @@ def main():
     age = pd.to_numeric(cov["age"], errors="coerce")
     age_p = stats.kruskal(*[age[clusters == c].dropna() for c in range(n_clusters)])[1]
     clusters.to_frame().join(group).to_csv(os.path.join(OUT, "snf_clusters.csv"))
+    pd.DataFrame({"metric": ["chi2_p_group", "kruskal_p_age", "n_cluster0", "n_cluster1"],
+                  "value": [chi2_p, age_p, int((labels == 0).sum()), int((labels == 1).sum())]}
+                 ).to_csv(os.path.join(OUT, "snf_cluster_stats.csv"), index=False)
     log.info("SNF clusters vs group: %s (chi2 p=%.3g) | vs age kruskal p=%.3g",
              ct.to_dict(), chi2_p, age_p)
 
     order = np.argsort(labels)
+    Wp = W[np.ix_(order, order)].copy()
+    off = Wp[~np.eye(len(order), dtype=bool)]
+    np.fill_diagonal(Wp, np.nan)  # diagonal is pinned at 0.5 and would swamp the scale
     fig, ax = plt.subplots(figsize=(7, 6))
-    im = ax.imshow(W[np.ix_(order, order)], cmap="magma")
+    im = ax.imshow(Wp, cmap="magma", vmin=0, vmax=np.percentile(off, 99.5))
     ax.set_title(f"SNF fused similarity network (spectral clusters)\n"
                  f"cluster~group chi2 p={chi2_p:.3f}, cluster~age p={age_p:.3f}")
     ax.set_xticks([]); ax.set_yticks([])

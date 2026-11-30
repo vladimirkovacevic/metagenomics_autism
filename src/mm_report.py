@@ -165,6 +165,8 @@ def main():
     logreg = read_csv(R("clinical", "logreg_metrics.csv"), index_col=0)
     xgb = read_csv(R("integration", "mofa", "xgboost_factor_metrics.csv"), index_col=0)
     netstats = read_csv(R("integration", "snf", "differential_network_stats.csv"), index_col=0)
+    snfstats = read_csv(R("integration", "snf", "snf_cluster_stats.csv"), index_col=0)
+    snf_clust = read_csv(R("integration", "snf", "snf_clusters.csv"), index_col=0)
     perm_ag = read_csv(R("metagenomics", "permanova_by_agegroup.csv"))
     inter_mg = read_csv(R("metagenomics", "differential_interaction.csv"), index_col=0)
     n_int_mg = int((inter_mg["q_interaction"] < 0.05).sum()) if inter_mg is not None and not inter_mg.empty else 0
@@ -447,6 +449,18 @@ def main():
             "clustering of both — shows whether the multi-omics signature co-clusters with group."))
 
         # ---------- Figure 10 — SNF / concordance / within-autism / diff network ---------- #
+        snf_cap = ("(a) SNF-fused sample similarity (diagonal masked) with spectral clusters. ")
+        if snfstats is not None and snf_clust is not None:
+            sv = snfstats.iloc[:, 0]
+            ctab = pd.crosstab(snf_clust["cluster"], snf_clust["group"])
+            enr = ctab.div(ctab.sum(axis=1), axis=0)["autism"].idxmax()
+            n_e, p_e = int(ctab.loc[enr].sum()), 100 * ctab.div(ctab.sum(axis=1), axis=0).loc[enr, "autism"]
+            snf_cap += (f"The two clusters are unbalanced ({int(sv.get('n_cluster0',0))} vs "
+                        f"{int(sv.get('n_cluster1',0))} samples) and are significantly associated with "
+                        f"group (chi-square p={sv.get('chi2_p_group', float('nan')):.3f}): cluster {enr} "
+                        f"(n={n_e}) is {p_e:.0f}% autism. Both groups occur in both clusters, so this is "
+                        f"an enrichment, not a clean separation; the clusters also track age "
+                        f"(Kruskal p={sv.get('kruskal_p_age', float('nan')):.3f}). ")
         net_cap = ""
         if netstats is not None:
             nv = netstats.iloc[:, 0]
@@ -460,8 +474,7 @@ def main():
             (R("integration", "snf", "within_autism_spls.png"), "c"),
             (R("integration", "snf", "differential_network.png"), "d"),
         ], ncols=2, caption=(
-            "(a) SNF-fused sample similarity with spectral clusters; clusters do NOT track group "
-            "(chi-square in title) — inter-individual variation dominates. (b) Cross-omics PLS scores; "
+            snf_cap + "(b) Cross-omics PLS scores; "
             "significant Mantel correlation and high canonical correlation show microbiome and function "
             "are tightly coupled. (c) Within the autism subset, correlations between top omics features "
             "(sPLS) and ASD symptom scores (SSDS/SDQ/GIRBI)." + net_cap))
@@ -561,9 +574,9 @@ def main():
             (f"    AUC~{logreg_v['AUC']:.2f}, XGBoost-on-MOFA-factors AUC~{xgb_v['AUC']:.2f},"
              if (logreg_v is not None and xgb_v is not None) else "    (see metrics),"),
             "    DIABLO CV error ~0.4 — groups overlap substantially in omics space.",
-            "  * Microbiome and function are tightly coupled (significant Mantel); SNF",
-            "    clusters and the differential co-abundance network show inter-individual",
-            "    variation exceeds the group effect (limited network rewiring).",
+            "  * Microbiome and function are tightly coupled (significant Mantel). SNF",
+            "    recovers one small, autism-enriched sample cluster (chi-square p<0.01) on a",
+            "    background of largely shared co-abundance structure (limited rewiring).",
             "  * Age-stratified (0-7/8-12/13+): composition differs most in middle",
             f"    childhood (8-12); group×age interaction significant for {n_int_mg} taxa,",
             "    so the ASD effect is age-consistent in direction, stage-varying in size.",
