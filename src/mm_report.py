@@ -56,11 +56,15 @@ def text_page(pdf, title, lines):
 
 
 def _panel_letter(ax, letter):
-    ax.text(-0.01, 1.02, letter, transform=ax.transAxes, fontsize=18,
-            fontweight="bold", va="bottom", ha="right")
+    # fixed offset in points: an axes-fraction offset grows with panel height and
+    # pushes the letter of a tall panel into the page title
+    ax.annotate(letter, xy=(0, 1), xycoords="axes fraction", xytext=(-3, 2),
+                textcoords="offset points", fontsize=18, fontweight="bold",
+                va="bottom", ha="right")
 
 
-def figure_page(pdf, title, panels, caption, ncols=2, bottom=0.17, draws=None):
+def figure_page(pdf, title, panels, caption, ncols=2, bottom=0.17, draws=None,
+                height_ratios=None):
     """Compose a multi-panel figure page.
 
     panels : list of (png_path, letter). A png_path of None pairs with a custom
@@ -87,7 +91,8 @@ def figure_page(pdf, title, panels, caption, ncols=2, bottom=0.17, draws=None):
     bottom = max(bottom, needed)
 
     gs = fig.add_gridspec(nrows, ncols, left=0.05, right=0.97, top=0.93,
-                          bottom=bottom, hspace=0.18, wspace=0.08)
+                          bottom=bottom, hspace=0.18, wspace=0.08,
+                          height_ratios=height_ratios)
     for i, (png, letter) in enumerate(panels):
         ax = fig.add_subplot(gs[i // ncols, i % ncols])
         if png is None and letter in draws:
@@ -190,6 +195,7 @@ def main():
     clinstats = read_csv(R("integration", "snf", "asd_clinical_stats.csv"), index_col=0)
     k5stats = read_csv(R("integration", "snf", "asd_k5_stats.csv"), index_col=0)
     k5clin = read_csv(R("integration", "snf", "asd_k5_clinical.csv"))
+    eps = read_csv(R("metagenomics", "snf_epilepsy", "epilepsy_stats.csv"), index_col=0)
     perm_ag = read_csv(R("metagenomics", "permanova_by_agegroup.csv"))
     inter_mg = read_csv(R("metagenomics", "differential_interaction.csv"), index_col=0)
     n_int_mg = int((inter_mg["q_interaction"] < 0.05).sum()) if inter_mg is not None and not inter_mg.empty else 0
@@ -245,7 +251,8 @@ def main():
             f"  * Community composition differs by group (PERMANOVA: {perm_txt}) [see mg report]",
             f"  * Differential taxa: CLR-LM {n_sig_taxa} (q<0.05); DESeq2 {n_deseq} "
             f"(padj<0.05); {n_patric_conf} are PATRIC disease-confirmed pathogens (all ↑ASD)",
-            f"  * Differential functional pathways (q<0.05, age/sex-adj): {n_sig_path}",
+            f"  * Differential functional pathways (q<0.05, age/sex/depth-adj): {n_sig_path}",
+            "      (all archaeal; the taxonomic methanogen signal in functional units)",
             f"  * Clinical variables differing by group (q<0.05): {n_sig_clin}",
             (f"  * Clinical L1-logistic CV: AUC={logreg_v['AUC']:.2f}, acc={logreg_v['accuracy']:.2f}"
              if logreg_v is not None else ""),
@@ -265,8 +272,9 @@ def main():
             "  Fig 4-5 DIABLO | Fig 6 SNF / concordance / differential network",
             "  Fig 7 ASD-only SNF (within-autism subtypes) | Fig 8 Subtypes vs clinical (null)",
             "  Fig 9 Eigengap: optimal cluster number | Fig 10 ASD subtypes at k=5",
-            "  Fig 11-13 Age-group-specific HUMAnN, MOFA2 & DIABLO",
-            "  Fig 14 Autism-only MOFA2 | Appendix: 3-block MOFA, gene-families, contributions",
+            "  Fig 11 SNF five-cluster solution vs epilepsy",
+            "  Fig 12-14 Age-group-specific HUMAnN, MOFA2 & DIABLO",
+            "  Fig 15 Autism-only MOFA2 | Appendix: 3-block MOFA, gene-families, contributions",
             "(UNMAPPED/UNINTEGRATED dropped)",
             f"  clinical: {len(types) if types is not None else '?'} variables retained for testing",
             "",
@@ -283,10 +291,25 @@ def main():
             (R("metabolomics", "differential_volcano.png"), "b"),
             (R("metabolomics", "differential_top_pathways.png"), "c"),
         ], ncols=2, caption=(
-            "Functional pathway data (HUMAnN), not true metabolites. (a) PCA of CLR pathway abundances by "
-            "group. (b) Volcano of per-pathway CLR linear models (~group+age+sex), BH-FDR: "
-            f"{n_sig_path} significant at q<0.05 — functional differences are weak after age/sex "
-            "adjustment despite the taxonomic shift. (c) Top pathways by effect size (red ↑autism, blue ↑control)."))
+            "Functional pathway data (HUMAnN), not true metabolites. (a) PCA of CLR pathway "
+            "abundances by group. (b) Volcano of per-pathway CLR linear models "
+            "(~group+age+sex+log_depth), BH-FDR: "
+            f"{n_sig_path} pathways significant at q<0.05. (c) Top pathways by effect size "
+            "(red up in autism, blue up in control). "
+            "READ THIS BEFORE QUOTING THE COUNT. Two things make it smaller than it looks. "
+            "First, it is entirely due to the sequencing-depth covariate: the identical "
+            "pathway set tested with the previous ~group+age+sex model gives ZERO pathways at "
+            "q<0.05 (min q=0.106); adding log_depth gives 12 (min q=0.004). Depth was the "
+            "largest single driver of variance in these data and was masking the group effect, "
+            "so the correction is right — but the result is new, and it should not be cited as "
+            "an independently reproduced finding. Second, and more important, essentially every "
+            "significant pathway is archaeal: factor 420 biosynthesis, CDP-archaeol, "
+            "archaetidylinositol, methanogenesis from H2 and CO2, methyl-coenzyme M oxidation, "
+            "archaeal chorismate and 3-dehydroquinate. All are raised in autism, and all are "
+            "the Methanobrevibacter carriage signal restated in functional units. HUMAnN infers "
+            "pathway abundance from the SAME reads that produced the taxonomy, so this is one "
+            "observation in two units, not two independent lines of evidence. The conclusion "
+            "that the pathway block carries no signal of its own is unchanged."))
 
         # ---------- Figure 6 — Clinical ---------- #
         top_clin = ""
@@ -525,10 +548,57 @@ def main():
             (R("integration", "snf", "asd_k5_profile.png"), "f"),
         ], ncols=2, bottom=0.22, caption=k5_cap)
 
+        # ---------- Figure 11 — SNF k=5 and epilepsy (moved from the metagenomics report) ---------- #
+        ep_cap = (NOTE_SNF +
+           "The ASD-only SNF solution cut at the eigenvalue elbow (k=5), examined "
+                  "specifically against epilepsy. The clusters come from the omics alone — "
+                  "epilepsy was never used to build them — so panel (a) is a fair test; panel "
+                  "(b) is descriptive labelling; panel (c) is the non-circular taxon test. ")
+        if eps is not None:
+            v = eps.iloc[:, 0]
+            ep_cap += (f"(a) Epilepsy and anticonvulsant use across the five clusters. Cluster "
+                       f"c{v.get('target_cluster','?')} (n={v.get('n_target','?')}) carries "
+                       f"{v.get('epilepsy_pct_target','?')}% epilepsy against "
+                       f"{v.get('epilepsy_pct_rest','?')}% elsewhere. The enrichment is "
+                       f"NOMINAL ONLY: chi-square across clusters p={v.get('chi2_p_across_clusters','?')}, "
+                       f"c{v.get('target_cluster','?')} versus rest Fisher "
+                       f"p={v.get('fisher_p_target','?')}, label-permutation "
+                       f"p={v.get('permutation_p','?')}, and no clinical variable survives FDR "
+                       f"at this k. (b) Taxa separating that cluster "
+                       f"({v.get('n_taxa_cluster_q05','?')} at q<0.05, with in/out prevalence in "
+                       f"the labels) — circular by construction, since the cluster was built "
+                       f"from these taxa. (c) The honest test: each taxon against epilepsy "
+                       f"directly, adjusted for age, sex and depth. "
+                       f"{v.get('n_taxa_epilepsy_q05','?')} of 496 taxa pass FDR (smallest "
+                       f"q={v.get('min_q_epilepsy','?')}). ROBUSTNESS WARNING, AND IT IS THE "
+                       f"MAIN MESSAGE OF THIS FIGURE: the same pipeline run at three taxon "
+                       f"filtering thresholds gives three different answers. At 250 taxa "
+                       f"(prevalence >=10%) a 14-child cluster at 43% epilepsy, q=0.009; at 496 "
+                       f"taxa (>=5%) an 18-child cluster at 22%, Fisher p=0.08, not significant; "
+                       f"at 507 taxa (>=2.5%) an 18-child cluster at 33%, Fisher p=0.002. The "
+                       f"cluster membership itself changes, not just the p-value. An effect "
+                       f"that appears, disappears and reappears as a preprocessing threshold "
+                       f"moves is not a stable finding, whichever threshold happens to be in "
+                       f"use. Note also that the direct taxon-level test in (c) finds nothing "
+                       f"at ANY threshold, so there is no taxon-level mechanism underwriting "
+                       f"the cluster-level association. The interpretive summary on the next "
+                       f"page states what this does and does not support clinically.")
+        figure_page(pdf, "Figure 11 | SNF five-cluster solution and epilepsy", [
+            (R("metagenomics", "snf_epilepsy", "epilepsy_by_cluster.png"), "a"),
+            (R("metagenomics", "snf_epilepsy", "cluster_taxa.png"), "b"),
+            (R("metagenomics", "snf_epilepsy", "taxa_vs_epilepsy.png"), "c"),
+        ], ncols=2, bottom=0.28, caption=ep_cap)
+
+        concl_path = R("metagenomics", "snf_epilepsy", "clinical_conclusion.txt")
+        if os.path.exists(concl_path):
+            with open(concl_path) as fh:
+                lines = [ln.rstrip() for ln in fh.read().split("\n")]
+            text_page(pdf, "Interpretive summary — SNF cluster and epilepsy", lines)
+
         # ============ AGE-GROUP-SPECIFIC MULTI-OMIC ANALYSIS ============ #
         # ---------- Figure 11 — HUMAnN per age group ---------- #
         pw_ps = _agg_txt(pw_perm_ag, lambda r: f"{r.age_group} p={r.PERMANOVA_p:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 11 | Age-group HUMAnN functional analysis", [
+        figure_page(pdf, "Figure 12 | Age-group HUMAnN functional analysis", [
             (R("metabolomics", "pw_beta_by_agegroup.png"), "a"),
             (R("metabolomics", "pw_differential_stratified.png"), "b"),
         ], ncols=1, bottom=0.12, caption=(
@@ -540,7 +610,7 @@ def main():
 
         # ---------- Figure 12 — MOFA per age group ---------- #
         mofa_ps = _agg_txt(mofa_ag, lambda r: f"{r.age_group}: {r.best_factor} q={r.q_best:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 12 | Age-group-specific MOFA2 integration", [
+        figure_page(pdf, "Figure 13 | Age-group-specific MOFA2 integration", [
             (R("integration", "mofa", "mofa_agegroup.png"), "a"),
         ], ncols=1, bottom=0.12, caption=(
             "A separate MOFA2 model was trained within each age group on the two CLR omics blocks; panels "
@@ -551,7 +621,7 @@ def main():
 
         # ---------- Figure 13 — DIABLO per age group ---------- #
         dia_ps = _agg_txt(diablo_ag, lambda r: f"{r.age_group}: BER={r.BER:.2f}, perm p={r.perm_p:.3f} (n={int(r.n)})")
-        figure_page(pdf, "Figure 13 | Age-group-specific DIABLO supervised integration", [
+        figure_page(pdf, "Figure 14 | Age-group-specific DIABLO supervised integration", [
             (R("integration", "diablo", "diablo_age_1.png"), "a"),
             (R("integration", "diablo", "diablo_age_2.png"), "b"),
             (R("integration", "diablo", "diablo_age_3.png"), "c"),
@@ -563,7 +633,7 @@ def main():
             "and confirming the ASD signal is strongest in mid-childhood."))
 
         # ---------- Figure 16 — autism-only MOFA2 ---------- #
-        figure_page(pdf, "Figure 14 | Autism-only MOFA2 (factor–symptom structure)", [
+        figure_page(pdf, "Figure 15 | Autism-only MOFA2 (factor–symptom structure)", [
             (R("integration", "mofa", "mofa_autism.png"), "a"),
         ], ncols=1, bottom=0.14, caption=(
             "MOFA2 retrained on the autism samples only (two CLR omics blocks). Left: variance explained "
@@ -580,7 +650,8 @@ def main():
             f"    of which {n_patric_conf} are PATRIC database-confirmed disease-associated",
             "    pathogens, all enriched in ASD (C. difficile, S. pneumoniae, C. perfringens,",
             f"    C. jejuni, E. coli). Only {n_flag_conf}/{n_flag_tot} offline genus-flags were PATRIC-confirmed.",
-            f"  * Functional pathways differ far more weakly ({n_sig_path} at q<0.05).",
+            f"  * Functional pathways: {n_sig_path} at q<0.05, all archaeal/methanogenesis and",
+            "    only after depth adjustment - the taxonomy restated, not new signal.",
             "  * Predictive models give modest, concordant accuracy: clinical L1-logistic",
             (f"    AUC~{logreg_v['AUC']:.2f}, XGBoost-on-MOFA-factors AUC~{xgb_v['AUC']:.2f},"
              if (logreg_v is not None and xgb_v is not None) else "    (see metrics),"),
@@ -616,13 +687,12 @@ def main():
 
         # ============ APPENDIX: ASD-only 3-block MOFA2 (all modalities) ============ #
         r2 = read_csv(R("integration", "mofa", "mofa_asd3_variance.csv"), index_col=0)
-        facs = list(r2.columns) if r2 is not None else []
         tot = r2.sum(axis=1).round(1).to_dict() if r2 is not None else {}
         text_page(pdf, "Appendix — ASD-only 3-block MOFA2 (metagenomics + pathways + clinical)", [
             "A separate MOFA2 model was trained on the AUTISM samples only (n=99),",
             "now integrating ALL THREE modalities as blocks:",
             "  * metagenomics (250 taxa, CLR)",
-            "  * functional pathways (441 pathways, CLR)",
+            "  * functional pathways (HUMAnN, CLR)",
             "  * clinical symptom scores (22 SSDS/SDQ/GIRBI dimensions)",
             "mofapy2 natively handles the ~17% missing entries in the clinical block.",
             "",
@@ -631,9 +701,6 @@ def main():
             "  * 'Importance' of a factor = the % variance it explains in each view",
             "    (next page). A factor loading on >1 view is a shared multi-omic axis;",
             "    one loading on a single view is modality-specific.",
-            "  * Feature 'importances' = the factor weights: for every factor we show",
-            "    the top-weighted taxa and pathways and all 22 clinical scores (one",
-            "    page per factor). Sign = direction along the factor (red +, blue −).",
             "",
             f"TOTAL VARIANCE EXPLAINED PER VIEW: " +
             ", ".join(f"{k} {v}%" for k, v in tot.items()),
@@ -647,8 +714,7 @@ def main():
             "Percent variance each MOFA factor explains in each of the three views (left; the factor "
             "importance) and per-view totals (right). Factors with non-trivial variance in BOTH an omics "
             "view AND the clinical view are candidate microbiome/function↔symptom axes; factors confined to "
-            "one view capture modality-specific structure. Read together with the per-factor weight pages "
-            "(A3+) which name the features driving each factor."))
+            "one view capture modality-specific structure."))
 
         figure_page(pdf, "Appendix Fig A2 | ASD 3-block MOFA — factor vs covariates & symptom scores", [
             (R("integration", "mofa", "mofa_asd3_association.png"), "a"),
@@ -658,19 +724,6 @@ def main():
             "the symptom scores are themselves a block in this model, factor–score correlations are partly "
             "by construction; age and sex are external and thus the informative confound checks — a factor "
             "correlating with age/sex is a nuisance axis rather than a symptom axis."))
-
-        for i, fac in enumerate(facs, 1):
-            pv = "; ".join(f"{v} {r2.loc[v, fac]:.1f}%" for v in r2.index)
-            figure_page(pdf, f"Appendix Fig A{i+2} | ASD 3-block MOFA — {fac} feature importances", [
-                (R("integration", "mofa", f"mofa_asd3_weights_{fac}.png"), "a"),
-            ], ncols=1, bottom=0.20, caption=(
-                f"Feature importances (MOFA weights) for {fac} in each view (variance explained: {pv}). "
-                "Left: top ±10 taxa; middle: top ±10 pathways; right: all 22 clinical symptom scores. "
-                "A large-magnitude weight means the feature strongly defines this factor; the sign gives its "
-                "direction along the axis (red = positive, blue = negative). Where a factor carries weight in "
-                "an omics view AND specific symptom scores, those features co-vary with that symptom "
-                "dimension across the autism cohort. Factors explaining little omics variance (see A1) are "
-                "shown for completeness but should be interpreted cautiously."))
 
         # ============ APPENDIX: extra Chen-parity analyses ============ #
         gf = read_csv(R("genefamilies", "genefamilies_differential.csv"), index_col=0)

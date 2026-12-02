@@ -21,7 +21,7 @@ import pandas as pd
 
 import mm_common as C
 from mm_preprocess import PREVALENCE as PREV, MIN_MEAN_ABUND as MIN_AB
-from mm_report import R, read_csv, text_page, figure_page, NOTE_SNF
+from mm_report import R, read_csv, text_page, figure_page, _wrap
 
 C.set_style()
 log = C.get_logger("mg_report")
@@ -56,7 +56,6 @@ def main():
     dva = read_csv(R("metagenomics", "diversity_within", "alpha_associations.csv"))
     devs = read_csv(R("metagenomics", "developmental", "summary.csv"))
     exs = read_csv(R("metagenomics", "exclusive", "exclusive_summary.csv"), index_col=0)
-    eps = read_csv(R("metagenomics", "snf_epilepsy", "epilepsy_stats.csv"), index_col=0)
     wct2 = read_csv(R("metagenomics", "wgcna_clusters", "k2_traits.csv"))
 
     n_clr = _n_sig(da_taxa, "qval")
@@ -80,11 +79,19 @@ def main():
             "  Taxonomic (Bracken species) analyses only. HUMAnN functional pathways and all",
             "  cross-block integration (MOFA2, DIABLO, SNF) live in multiomics_report.pdf.",
             "",
-            "  This split follows a review finding that the HUMAnN block contributes no",
-            "  independent signal: 0 of 441 pathways survive FDR, its top nominal hits merely",
-            "  restate the Methanobrevibacter taxonomy, and its dominant MOFA factor (21% of",
-            "  pathway variance) correlates r=0.94 with pathway detection richness — i.e. with",
-            "  sequencing depth, not biology.",
+            "  This split follows a review finding that the HUMAnN block adds no",
+            "  INDEPENDENT signal. Its dominant MOFA factor (21% of pathway variance)",
+            "  correlates r=0.94 with pathway detection richness — i.e. with sequencing",
+            "  depth, not biology — and the pathways that do reach significance merely",
+            "  restate the taxonomy.",
+            "  UPDATED: with sequencing depth added as a covariate, 12 of 473 pathways now",
+            "  pass FDR (min q=0.004), where the same test without the depth term gives 0",
+            "  on the identical pathway set. Depth was masking the group effect. But all 12",
+            "  are archaeal/methanogenesis pathways (factor 420, CDP-archaeol,",
+            "  methanogenesis from H2+CO2, methyl-coenzyme M oxidation, archaeal chorismate),",
+            "  all raised in autism — they are the Methanobrevibacter carriage signal of",
+            "  Fig. 7 expressed in functional units, inferred from the same reads, not an",
+            "  independent line of evidence. The split therefore still holds.",
             "",
             "COHORT",
             f"  {ng.get('autism', 0)} autism, {ng.get('control', 0)} control "
@@ -105,22 +112,22 @@ def main():
             "  * The normal age- and sex-patterning of the gut community is attenuated in",
             "      autism: within controls, age and sex both structure composition and 14 taxa",
             "      differ between the youngest and oldest bands; within autism neither does,",
-            "      and no taxon differs in any age contrast (Figs 3 and 12).",
+            "      and no taxon differs in any age contrast (Figs 2 and 11).",
             "  * Autism samples carry more one-off organisms: 436 autism-exclusive vs 315",
             "      control-exclusive rare taxa (binomial p=1.2e-5), the same phenomenon as the",
-            "      higher beta-dispersion (Fig. 6).",
+            "      higher beta-dispersion (Fig. 5).",
             "      (MaAsLin2 retired: it duplicated the CLR model at r=0.994.)",
             "  * Beta-dispersion differs: ASD microbiomes are significantly MORE variable than",
-            "      control, so the PERMANOVA result is not a pure location shift (Fig. 2d).",
+            "      control, so the PERMANOVA result is not a pure location shift (Fig. 1d).",
             "  * Sequencing depth explains more community variance than diagnosis does, and is",
-            "      now a covariate in the CLR models (Fig. 2d).",
+            "      now a covariate in the CLR models (Fig. 1d).",
             "  * Methanogen carriage: 34.3% of ASD vs 11.1% of controls, adjusted OR 4.55",
-            "      (p=1.6e-4) — the strongest single association in the study (Fig. 7).",
+            "      (p=1.6e-4) — the strongest single association in the study (Fig. 6).",
             "  * Opportunistic pathogens are enriched in ASD and confirmed against PATRIC.",
             f"  * Group x age-group interaction significant for {n_int} taxa: the ASD effect is",
             "      consistent in direction across development, varying in magnitude.",
             "  * WGCNA recovers taxon co-abundance modules; module-trait structure is reported",
-            "      separately for all samples and for the ASD subset (Figs. 13-16).",
+            "      separately for all samples and for the ASD subset (Figs. 12-13).",
             "",
             "CAVEATS",
             "  * Compositional data: all multivariate work uses CLR / Aitchison geometry.",
@@ -129,17 +136,6 @@ def main():
             "    anti-conservative. Treat the three-method intersection as the robust set.",
             "  * Observational design: no causal claim is made for any taxon.",
         ])
-
-        # ---------------- cohort ---------------- #
-        figure_page(pdf, "Figure 1 | Cohort composition", [
-            (R("clinical", "age_sex_distribution.png"), "a"),
-        ], ncols=1, bottom=0.30, caption=(
-            "Age and sex distribution by diagnostic group, shown to make the confounding "
-            "structure explicit. Age is derived as 2024 minus birth year (2024 = sample "
-            "collection year). The groups are reasonably age-balanced, so age adjustment in "
-            "the models below is a confirmation rather than a rescue. Sex is strongly skewed "
-            "toward males, as expected in an ASD cohort; every differential model includes "
-            "sex as a covariate, but the imbalance limits power to detect sex-specific effects."))
 
         # ---------------- composition ---------------- #
         top_taxa = ""
@@ -160,7 +156,7 @@ def main():
                 ad_txt = (f"group R2={100*g['R2'].iloc[0]:.1f}% (p={g['p'].iloc[0]:.3f}) vs "
                           f"sequencing depth R2={100*dpt['R2'].iloc[0]:.1f}% "
                           f"(p={dpt['p'].iloc[0]:.3f})")
-        figure_page(pdf, "Figure 2 | Composition, diversity and beta-dispersion", [
+        figure_page(pdf, "Figure 1 | Composition, diversity and beta-dispersion", [
             (R("metagenomics", "alpha_diversity.png"), "a"),
             (R("metagenomics", "pcoa_BrayCurtis.png"), "b"),
             (R("metagenomics", "pcoa_Aitchison.png"), "c"),
@@ -185,7 +181,7 @@ def main():
 
         # ---------------- within-group diversity ---------------- #
         dv_cap = ("Alpha and beta diversity recomputed INSIDE each diagnostic group, asking a "
-                  "different question from Figure 2: not whether autism differs from control, "
+                  "different question from Figure 1: not whether autism differs from control, "
                   "but what structures the microbiome within each group on its own. Running the "
                   "groups apart also avoids the ambiguity of the pooled model, where a location "
                   "effect and a spread effect are mixed. ")
@@ -206,13 +202,13 @@ def main():
                        f"({_row('autism','depth_tertile')}); carriage also structures controls "
                        f"({_row('control','carriage')}). So the normal age- and sex-patterning "
                        f"of the gut community appears attenuated in autism, while the carriage "
-                       f"axis is present in both. This is consistent with Figure 12, where "
+                       f"axis is present in both. This is consistent with Figure 11, where "
                        f"controls show age-varying taxa and autism shows none. "
                        + (f"Alpha diversity itself is driven mainly by sequencing depth in both "
                           f"groups ({len(sig_a)} associations pass FDR, led by Shannon vs depth, "
                           f"Spearman rho about -0.3), which is a methodological caveat rather "
                           f"than biology." if sig_a is not None and len(sig_a) else ""))
-        figure_page(pdf, "Figure 3 | Diversity within each group separately", [
+        figure_page(pdf, "Figure 2 | Diversity within each group separately", [
             (R("metagenomics", "diversity_within", "alpha_by_group_age.png"), "a"),
             (R("metagenomics", "diversity_within", "pcoa_within_autism.png"), "b"),
             (R("metagenomics", "diversity_within", "pcoa_within_control.png"), "c"),
@@ -225,7 +221,7 @@ def main():
             nz_txt = (f" ANCOM-BC2 additionally flagged {int(ancs['n_struct_zero'].iloc[0])} "
                       f"structural zeros — taxa absent from an entire group, the presence/absence "
                       f"pattern that log-ratio models handle badly through pseudocounts.")
-        figure_page(pdf, "Figure 4 | Differential abundance: three methods on identical input", [
+        figure_page(pdf, "Figure 3 | Differential abundance: three methods on identical input", [
             (R("metagenomics", "deseq2_volcano.png"), "a"),
             (R("metagenomics", "deseq2_pathogens.png"), "b"),
             (R("metagenomics", "differential_volcano.png"), "c"),
@@ -250,13 +246,13 @@ def main():
             "transform does not remove depth-driven detection effects, whereas DESeq2 (size "
             "factors) and ANCOM-BC2 (sampling fraction) correct for it internally — adding it "
             "to their designs would double-correct. Agreement across all three is quantified in "
-            "Figure 5; single-method hits, DESeq2's especially, should not be reported alone."))
+            "Figure 4; single-method hits, DESeq2's especially, should not be reported alone."))
 
         ov_txt = ""
         if ov is not None:
             d = dict(zip(ov["overlap"], ov["members"].fillna("")))
             ov_txt = d.get("study3(CLR∩DESeq2∩MaAsLin2)", "")
-        figure_page(pdf, "Figure 5 | Three-method overlap vs Chen et al.", [
+        figure_page(pdf, "Figure 4 | Three-method overlap vs Chen et al.", [
             (R("metagenomics", "taxa_overlap_venn.png"), "a"),
         ], ncols=1, bottom=0.16, caption=(
             "Four-set overlap of ASD-associated taxa: our three differential methods (CLR-LM, "
@@ -277,30 +273,20 @@ def main():
                   "removes by design and no differential method can test. ")
         if exs is not None:
             v = exs.iloc[:, 0]
-            ex_cap += (f"(a) The honest framing first: with 99 samples per arm, a taxon carried "
-                       f"by ~2% of people lands entirely in one arm by chance most of the time. "
-                       f"Label shuffling produces {v.get('permutation_mean','?')} such exclusive "
-                       f"taxa on average; we observe {v.get('n_total_observed','?')} "
-                       f"(p={v.get('permutation_p','?')}). That is a ~4% excess — statistically "
-                       f"above chance, biologically close to it. Any INDIVIDUAL taxon on this "
-                       f"list is far more likely to be a sampling accident than a real "
-                       f"group-specific organism. (b) The informative statistic is the "
-                       f"DIRECTION, not the total: {v.get('n_autism_only','?')} taxa are "
-                       f"autism-exclusive versus {v.get('n_control_only','?')} control-exclusive "
-                       f"({v.get('pct_autism_only','?')}% autism, binomial "
-                       f"p={v.get('asymmetry_binomial_p','?')}). Chance alone would split these "
-                       f"evenly, so autism samples carry substantially more one-off organisms. "
-                       f"That is the same phenomenon as the beta-dispersion result in Figure 2: "
-                       f"ASD gut communities are more individually variable, and a more variable "
-                       f"community generates more singleton taxa. (c) The most abundant "
-                       f"exclusive taxa in each direction, with the number of carrying samples. "
-                       f"The full list is in exclusive_taxa.csv. Read it as a hypothesis pool, "
-                       f"never as a set of autism-specific or control-specific markers.")
-        figure_page(pdf, "Figure 6 | Rare taxa exclusive to one group", [
-            (R("metagenomics", "exclusive", "exclusive_null.png"), "a"),
-            (R("metagenomics", "exclusive", "exclusive_counts.png"), "b"),
-            (R("metagenomics", "exclusive", "exclusive_table.png"), "c"),
-        ], ncols=2, bottom=0.30, caption=ex_cap)
+            ex_cap += (f"The table lists the most abundant exclusive taxa in each direction, "
+                       f"with the number of carrying samples. In total "
+                       f"{v.get('n_autism_only','?')} taxa are autism-exclusive versus "
+                       f"{v.get('n_control_only','?')} control-exclusive (binomial "
+                       f"p={v.get('asymmetry_binomial_p','?')}), the same phenomenon as the "
+                       f"beta-dispersion result in Figure 1. With 99 samples per arm a taxon "
+                       f"carried by ~2% of people lands in one arm by chance most of the time "
+                       f"(label shuffling gives {v.get('permutation_mean','?')} exclusive taxa "
+                       f"against {v.get('n_total_observed','?')} observed, "
+                       f"p={v.get('permutation_p','?')}), so read the list as a hypothesis "
+                       f"pool, never as group-specific markers. Full list: exclusive_taxa.csv.")
+        figure_page(pdf, "Figure 5 | Rare taxa exclusive to one group", [
+            (R("metagenomics", "exclusive", "exclusive_table.png"), "a"),
+        ], ncols=1, bottom=0.16, caption=ex_cap)
 
         # ---------------- methanogen carriage ---------------- #
         mcap = ("Methanobrevibacter carriage treated as a stratifier in its own right rather "
@@ -332,14 +318,14 @@ def main():
                      f"axes rather than one acting through the other. "
                      f"CAVEAT: this hypothesis came from the SNF result in the same dataset, so "
                      f"it is not an independent confirmation; it needs a second cohort.")
-        figure_page(pdf, "Figure 7 | Methanogen carriage as a primary stratifier", [
+        figure_page(pdf, "Figure 6 | Methanogen carriage as a primary stratifier", [
             (R("metagenomics", "methanogen", "carriage_prevalence.png"), "a"),
             (R("metagenomics", "methanogen", "carriage_ordination.png"), "b"),
             (R("metagenomics", "methanogen", "carriage_taxa.png"), "c"),
             (R("metagenomics", "methanogen", "carriage_interaction.png"), "d"),
         ], ncols=2, bottom=0.26, caption=mcap)
 
-        figure_page(pdf, "Figure 8 | Pathogen validation against PATRIC / BV-BRC", [
+        figure_page(pdf, "Figure 7 | Pathogen validation against PATRIC / BV-BRC", [
             (R("metagenomics", "pathogen_validation.png"), "a"),
         ], ncols=1, bottom=0.15, caption=(
             "Each DESeq2-significant species was queried against the live BV-BRC (PATRIC) "
@@ -356,7 +342,7 @@ def main():
         if perm_ag is not None:
             ps = "; ".join(f"{r.age_group} p={r.Aitchison_p:.3f} (n={int(r.n)})"
                            for _, r in perm_ag.iterrows())
-        figure_page(pdf, "Figure 9 | Age-stratified diversity and composition", [
+        figure_page(pdf, "Figure 8 | Age-stratified diversity and composition", [
             (R("metagenomics", "alpha_by_agegroup.png"), "a"),
             (R("metagenomics", "beta_by_agegroup.png"), "b"),
         ], ncols=1, bottom=0.14, caption=(
@@ -366,7 +352,7 @@ def main():
             f"(b) Within-stratum Aitchison PCoA and PERMANOVA: {ps}. The compositional "
             "difference is strongest in middle childhood (8-12) and weaker at the extremes."))
 
-        figure_page(pdf, "Figure 10 | Age-stratified differential taxa", [
+        figure_page(pdf, "Figure 9 | Age-stratified differential taxa", [
             (R("metagenomics", "differential_stratified.png"), "a"),
         ], ncols=1, bottom=0.12, caption=(
             "CLR effect sizes (autism minus control, age/sex-adjusted) for the leading "
@@ -381,10 +367,10 @@ def main():
             pair_txt = "; ".join(
                 f"{c.replace('_vs_', ' vs ')}: {int((g['qval'] < 0.05).sum())} sig"
                 for c, g in cap.groupby("comparison"))
-        figure_page(pdf, "Figure 11 | Developmental taxon changes within controls", [
+        figure_page(pdf, "Figure 10 | Developmental taxon changes within controls", [
             (R("metagenomics", "control_age_taxa.png"), "a"),
             (R("metagenomics", "control_age_pairwise.png"), "b"),
-        ], ncols=1, bottom=0.15, caption=(
+        ], ncols=1, bottom=0.15, height_ratios=[2.2, 1], caption=(
             "Neurotypical (control-only) age trajectory, as a negative control for the "
             "age-stratified results above. (a) Top taxa by omnibus Kruskal-Wallis across the "
             f"three age groups (z-scored mean CLR; * q<0.05); {n_cad} significant after FDR. "
@@ -418,11 +404,11 @@ def main():
                         f"{cmp_['pairwise_sig'] if cmp_ is not None else ''}). Interpret with "
                         f"care: this is a cross-sectional age comparison, not a longitudinal "
                         f"trajectory, and absence of significance is not proof of absence of "
-                        f"change. But together with Figure 3 — where age structures the control "
+                        f"change. But together with Figure 2 — where age structures the control "
                         f"microbiome and not the autism one — it is a consistent signal that "
                         f"normal developmental patterning of the gut community is attenuated "
                         f"in autism.")
-        figure_page(pdf, "Figure 12 | Developmental trajectory in autism, versus controls", [
+        figure_page(pdf, "Figure 11 | Developmental trajectory in autism", [
             (R("metagenomics", "developmental", "dev_autism_taxa.png"), "a"),
             (R("metagenomics", "developmental", "dev_autism_pairwise.png"), "b"),
             (R("metagenomics", "developmental", "trajectory_comparison.png"), "c"),
@@ -440,92 +426,71 @@ def main():
                     "instead of Pearson (taxon abundances are heavy-tailed), a signed-hybrid "
                     "network so modules are co-abundance groups rather than anti-correlated "
                     "mixtures, and a small minimum module size (8) because there are ~250 taxa "
-                    "rather than ~20,000 genes. ")
+                    "rather than ~20,000 genes. WGCNA runs on the STRICT taxon filter "
+                    "(prevalence >=10%, mean relative abundance >=1e-4), not the relaxed 2.5% "
+                    "set used by the differential analyses. ")
 
-        cap_all = wg_intro
-        if w_all is not None:
-            cap_all += (f"(a) Soft-threshold scan across powers 1-20; beta={int(w_all['beta'])} "
-                        f"selected. (b) Taxon dendrogram on TOM dissimilarity with dynamic tree "
-                        f"cut, before and after merging modules closer than 0.25: "
-                        f"{int(w_all['n_modules'])} modules, with {int(w_all['n_grey'])} of "
-                        f"{int(w_all['n_taxa'])} taxa left unassigned (grey) — co-abundance "
-                        f"structure across the whole cohort is sparse. (c) Module eigentaxa vs "
-                        f"diagnosis, age and sex, with BH-FDR applied across the whole "
-                        f"{int(w_all['n_pairs'])}-cell grid. THE KEY RESULT IS NEGATIVE: no "
-                        f"module is associated with autism diagnosis (all p>0.14). The only "
-                        f"surviving signal is {w_all['top_module']} vs {w_all['top_trait']} "
-                        f"(r={w_all['top_r']}, p={w_all['top_p']}, q={w_all['top_q']}), whose hub "
-                        f"taxa are {w_all['top_hubs']} — i.e. the one robust co-abundance module "
-                        f"tracks sex, not diagnosis. (d) That pair in detail: eigentaxon by trait, "
-                        f"and module membership (kME) against taxon significance, where a tight "
-                        f"positive relationship means the module's hub taxa are also its "
-                        f"trait-driving taxa.")
-        figure_page(pdf, "Figure 13 | WGCNA co-abundance modules — all samples", [
-            (R("metagenomics", "wgcna", "all_softthreshold.png"), "a"),
-            (R("metagenomics", "wgcna", "all_dendrogram.png"), "b"),
-            (R("metagenomics", "wgcna", "all_top_module.png"), "d"),
-        ], ncols=2, bottom=0.24, caption=cap_all)
+        def _wg_stats(w):
+            if w is None:
+                return ""
+            return (f"{int(w['n_taxa'])} taxa, soft-threshold beta={int(w['beta'])}, "
+                    f"{int(w['n_modules'])} modules with {int(w['n_grey'])} taxa unassigned "
+                    f"(grey); strongest pair {w['top_module']} vs {w['top_trait']} "
+                    f"(r={w['top_r']}, p={w['top_p']}, q={w['top_q']}); "
+                    f"{int(w['n_trait_pairs_q05'])} of {int(w['n_pairs'])} cells pass FDR. ")
 
-        figure_page(pdf, "Figure 14 | WGCNA module-trait relationships — all samples", [
+        def _module_taxa_page(tag, label, n_top):
+            """Taxa of the n_top modules most strongly correlated with any trait."""
+            wd = lambda f: R("metagenomics", "wgcna", f"{tag}_{f}.csv")
+            cor, pv, mods = read_csv(wd("module_trait_cor"), index_col=0), \
+                read_csv(wd("module_trait_p"), index_col=0), read_csv(wd("modules"))
+            if cor is None or pv is None or mods is None:
+                return
+            cor = cor.drop(index="MEgrey", errors="ignore")      # grey = unassigned bin
+            best = cor.abs().idxmax(axis=1)                       # each module's top trait
+            top = cor.abs().max(axis=1).sort_values(ascending=False).head(n_top).index
+            lines = ["Modules ranked by their strongest correlation (|r|) with any trait in",
+                     "the module-trait grid of the previous figure; MEgrey (unassigned) is",
+                     "excluded. Taxa are ordered by module membership (kME), hubs first.", ""]
+            for m in top:
+                tx = mods[mods["module"] == m[2:]].sort_values("kME", ascending=False)
+                lines.append(f"{m} ({len(tx)} taxa) vs {best[m]}: "
+                             f"r={cor.loc[m, best[m]]:+.2f}, p={pv.loc[m, best[m]]:.2g}")
+                lines += ["  " + ln for ln in _wrap("; ".join(tx["taxon"]), 84)] + [""]
+            text_page(pdf, f"WGCNA — taxa in the top {n_top} trait-correlated modules, {label}",
+                      lines)
+
+        figure_page(pdf, "Figure 12 | WGCNA module-trait relationships — all samples", [
             (R("metagenomics", "wgcna", "all_module_trait.png"), "a"),
         ], ncols=1, bottom=0.17, caption=(
-            "Module eigentaxa correlated with every trait, all samples, shown on its own page "
-            "because a 2x2 panel cannot carry a grid this size legibly. Each cell gives the "
+            wg_intro + "All samples: " + _wg_stats(w_all) +
+            "Module eigentaxa correlated with every trait. Each cell gives the "
             "Pearson r with its raw p-value underneath; the panel title reports the smallest "
             "BH-FDR q across the WHOLE grid, which is the number to judge significance by, "
             "since the grid is large and the cell p-values are uncorrected. Rows are traits "
             "and columns are modules. The same table is exported to data/wgcna.xlsx "
             "(sheets all_module_trait_cor / _p / _q), together with the taxon-to-module "
             "assignment (all_modules) and the hub taxa of each module (all_hub_taxa)."))
+        _module_taxa_page("all", "all samples", 2)
 
-        cap_asd = ("The same adapted WGCNA restricted to the autism samples, where the "
-                   "SSDS/SDQ/GIRBI symptom scores exist and can serve as traits. ")
-        if w_asd is not None:
-            cap_asd += (f"Restricting to ASD recovers markedly richer structure than the pooled "
-                        f"run: {int(w_asd['n_modules'])} modules with only "
-                        f"{int(w_asd['n_grey'])} of {int(w_asd['n_taxa'])} taxa unassigned, "
-                        f"against {int(w_all['n_modules'])}/{int(w_all['n_grey'])} unassigned "
-                        f"across the full cohort — mixing groups appears to blur co-abundance "
-                        f"structure. (a) Soft-threshold scan, beta={int(w_asd['beta'])}. "
-                        f"(b) Dendrogram and dynamic tree cut. (c) Module eigentaxa against age, "
-                        f"sex and every symptom score, BH-FDR across the "
-                        f"{int(w_asd['n_pairs'])}-cell grid. "
-                        f"{int(w_asd['n_trait_pairs_p05'])} pairs reach nominal p<0.05 against "
-                        f"{w_asd['expected_p05']} expected by chance, but "
-                        f"{int(w_asd['n_trait_pairs_q05'])} survive FDR "
-                        f"(min q={w_asd['min_q']}). (d) The strongest pair, "
-                        f"{w_asd['top_module']} vs {w_asd['top_trait']} (r={w_asd['top_r']}, "
-                        f"p={w_asd['top_p']}, q={w_asd['top_q']}). Worth noting despite the "
-                        f"null FDR: the SAME brown module is the top hit for two related GI "
-                        f"traits in the same direction — bowel-movement pain (r=+0.32) and "
-                        f"constipation/encopresis (r=+0.30) — which is more internally coherent "
-                        f"than scattered noise, and its hubs ({w_asd['top_hubs']}) are "
-                        f"Oscillospiraceae-type butyrate producers rather than the methanogens "
-                        f"that define the SNF split. If the GI axis is real it is a DIFFERENT "
-                        f"axis from methanogen carriage. Treat this as hypothesis-generating: "
-                        f"it does not survive correction, and it needs an independent cohort.")
-        figure_page(pdf, "Figure 15 | WGCNA co-abundance modules — ASD samples only", [
-            (R("metagenomics", "wgcna", "asd_softthreshold.png"), "a"),
-            (R("metagenomics", "wgcna", "asd_dendrogram.png"), "b"),
-            (R("metagenomics", "wgcna", "asd_top_module.png"), "d"),
-        ], ncols=2, bottom=0.26, caption=cap_asd)
-
-        figure_page(pdf, "Figure 16 | WGCNA module-trait relationships — ASD samples only", [
+        figure_page(pdf, "Figure 13 | WGCNA module-trait relationships — ASD samples only", [
             (R("metagenomics", "wgcna", "asd_module_trait.png"), "a"),
         ], ncols=1, bottom=0.17, caption=(
-            "Module eigentaxa correlated with every trait, ASD samples only, shown on its own page "
-            "because a 2x2 panel cannot carry a grid this size legibly. Each cell gives the "
+            "The same adapted WGCNA restricted to the autism samples, where the SSDS/SDQ/GIRBI "
+            "symptom scores exist and can serve as traits: " + _wg_stats(w_asd) +
+            "Module eigentaxa correlated with every trait. Each cell gives the "
             "Pearson r with its raw p-value underneath; the panel title reports the smallest "
             "BH-FDR q across the WHOLE grid, which is the number to judge significance by, "
             "since the grid is large and the cell p-values are uncorrected. Rows are traits "
             "and columns are modules. The same table is exported to data/wgcna.xlsx "
             "(sheets asd_module_trait_cor / _p / _q), together with the taxon-to-module "
             "assignment (asd_modules) and the hub taxa of each module (asd_hub_taxa)."))
+        _module_taxa_page("asd", "ASD only", 3)
 
         # ---------------- spectral clustering of WGCNA factors ---------------- #
         wc_cap = ("Spectral clustering of the ASD samples in WGCNA module-eigentaxa space. "
                   "Each sample's eigentaxa are its coordinates across the co-abundance modules "
-                  "of Figures 15-16, so clustering here groups patients by WHICH co-abundance "
+                  "of Figure 13, so clustering here groups patients by WHICH co-abundance "
                   "programmes they run rather than by raw taxon abundance (MEgrey excluded: it "
                   "is the unassigned bin, not a module). The cluster count is not chosen by "
                   "hand — the symmetric normalised Laplacian of the sample affinity graph is "
@@ -555,7 +520,7 @@ def main():
                        f"{int(r2['k'])}, {int(r2['traits_q05'])} traits pass FDR: {sig2}. "
                        f"The split is a methanogen axis — 7% carriers in one cluster versus 46% "
                        f"in the other (p={r2['top_trait_p']}, q={r2['top_trait_q']}) — which "
-                       f"recovers the Figure 7 stratifier from a completely different route "
+                       f"recovers the Figure 6 stratifier from a completely different route "
                        f"(module space rather than taxon space). Two cautions. First, it is NOT "
                        f"the same partition as the SNF split of the multi-omics report despite "
                        f"identical 30/69 sizes: the two agree on only 61% of samples, barely "
@@ -563,7 +528,7 @@ def main():
                        f"methanogen AXIS, not reproduction of the same clusters. Second, "
                        f"log_depth also passes FDR, so the k={int(r2['k'])} split partly tracks "
                        f"sequencing depth and is not purely biological.")
-        figure_page(pdf, "Figure 17 | Spectral clustering of ASD samples in WGCNA factor space", [
+        figure_page(pdf, "Figure 14 | Spectral clustering of ASD samples in WGCNA factor space", [
             (R("metagenomics", "wgcna_clusters", "eigenspectrum.png"), "a"),
             (R("metagenomics", "wgcna_clusters", "embedding_k1.png"), "b"),
             (R("metagenomics", "wgcna_clusters", "embedding_k2.png"), "c"),
@@ -571,53 +536,6 @@ def main():
             (R("metagenomics", "wgcna_clusters", "top_taxa.png"), "e"),
             (R("metagenomics", "wgcna_clusters", "trait_differentiators.png"), "f"),
         ], ncols=2, bottom=0.30, caption=wc_cap)
-
-        # ---------------- SNF k=5 and epilepsy ---------------- #
-        ep_cap = (NOTE_SNF +
-           "The ASD-only SNF solution cut at the eigenvalue elbow (k=5), examined "
-                  "specifically against epilepsy. The clusters come from the omics alone — "
-                  "epilepsy was never used to build them — so panel (a) is a fair test; panel "
-                  "(b) is descriptive labelling; panel (c) is the non-circular taxon test. ")
-        if eps is not None:
-            v = eps.iloc[:, 0]
-            ep_cap += (f"(a) Epilepsy and anticonvulsant use across the five clusters. Cluster "
-                       f"c{v.get('target_cluster','?')} (n={v.get('n_target','?')}) carries "
-                       f"{v.get('epilepsy_pct_target','?')}% epilepsy against "
-                       f"{v.get('epilepsy_pct_rest','?')}% elsewhere. The enrichment is "
-                       f"NOMINAL ONLY: chi-square across clusters p={v.get('chi2_p_across_clusters','?')}, "
-                       f"c{v.get('target_cluster','?')} versus rest Fisher "
-                       f"p={v.get('fisher_p_target','?')}, label-permutation "
-                       f"p={v.get('permutation_p','?')}, and no clinical variable survives FDR "
-                       f"at this k. (b) Taxa separating that cluster "
-                       f"({v.get('n_taxa_cluster_q05','?')} at q<0.05, with in/out prevalence in "
-                       f"the labels) — circular by construction, since the cluster was built "
-                       f"from these taxa. (c) The honest test: each taxon against epilepsy "
-                       f"directly, adjusted for age, sex and depth. "
-                       f"{v.get('n_taxa_epilepsy_q05','?')} of 496 taxa pass FDR (smallest "
-                       f"q={v.get('min_q_epilepsy','?')}). ROBUSTNESS WARNING, AND IT IS THE "
-                       f"MAIN MESSAGE OF THIS FIGURE: the same pipeline run at three taxon "
-                       f"filtering thresholds gives three different answers. At 250 taxa "
-                       f"(prevalence >=10%) a 14-child cluster at 43% epilepsy, q=0.009; at 496 "
-                       f"taxa (>=5%) an 18-child cluster at 22%, Fisher p=0.08, not significant; "
-                       f"at 507 taxa (>=2.5%) an 18-child cluster at 33%, Fisher p=0.002. The "
-                       f"cluster membership itself changes, not just the p-value. An effect "
-                       f"that appears, disappears and reappears as a preprocessing threshold "
-                       f"moves is not a stable finding, whichever threshold happens to be in "
-                       f"use. Note also that the direct taxon-level test in (c) finds nothing "
-                       f"at ANY threshold, so there is no taxon-level mechanism underwriting "
-                       f"the cluster-level association. The interpretive summary on the next "
-                       f"page states what this does and does not support clinically.")
-        figure_page(pdf, "Figure 18 | SNF five-cluster solution and epilepsy", [
-            (R("metagenomics", "snf_epilepsy", "epilepsy_by_cluster.png"), "a"),
-            (R("metagenomics", "snf_epilepsy", "cluster_taxa.png"), "b"),
-            (R("metagenomics", "snf_epilepsy", "taxa_vs_epilepsy.png"), "c"),
-        ], ncols=2, bottom=0.28, caption=ep_cap)
-
-        concl_path = R("metagenomics", "snf_epilepsy", "clinical_conclusion.txt")
-        if os.path.exists(concl_path):
-            with open(concl_path) as fh:
-                lines = [ln.rstrip() for ln in fh.read().split("\n")]
-            text_page(pdf, "Interpretive summary — SNF cluster and epilepsy", lines)
 
         # ---------------- synthesis ---------------- #
         text_page(pdf, "Synthesis — metagenomics only", [
@@ -628,9 +546,9 @@ def main():
             "    than a loss of richness.",
             "  * A small, method-robust differential set. On identical filtering the three",
             f"    methods give {n_clr} / {n_anc} / {n_deseq} taxa (CLR-LM / ANCOM-BC2 / DESeq2);",
-            f"    the three-way intersection is: {ov_txt or 'see Fig. 5'}.",
+            f"    the three-way intersection is: {ov_txt or 'see Fig. 4'}.",
             "  * Methanogen carriage is the headline result: adjusted OR 4.55 for ASD, and it",
-            "    restructures a fifth of the community, independently of diagnosis (Fig. 7).",
+            "    restructures a fifth of the community, independently of diagnosis (Fig. 6).",
             f"  * Age modulates effect size, not direction ({n_int} interaction taxa), and the",
             "    control-only trajectory shows no dominant developmental confounder.",
             "",
@@ -641,13 +559,13 @@ def main():
             "  * WGCNA module-trait p-values are not corrected across the module x trait grid.",
             "  * The SNF cluster/epilepsy association does NOT survive the filter relaxation:",
             "    43% epilepsy at q=0.009 on 250 taxa became 22% at Fisher p=0.08 on 496. It is",
-            "    reported as unconfirmed, and carries no clinical bearing (Fig. 18 + summary).",
+            "    reported as unconfirmed, and carries no clinical bearing (multiomics report, Fig. 11).",
             "  * Group-exclusive rare taxa exceed chance by only ~4% in total; no individual",
             "    taxon on that list should be treated as a group-specific marker.",
             "  * Absence of a developmental signal in autism is not proof of absence of change:",
             "    these are cross-sectional age bands, not longitudinal trajectories.",
             "  * The methanogen hypothesis was generated from the SNF split in THIS dataset, so",
-            "    Fig. 18 is a well-powered re-test, not independent replication.",
+            "    Fig. 6 is a well-powered re-test, not independent replication.",
             "  * 'Depth' here is total CLASSIFIED reads, which correlates negatively with taxon",
             "    richness (r=-0.47) and so partly encodes community structure, not just effort.",
             "",
