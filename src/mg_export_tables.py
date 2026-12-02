@@ -1,0 +1,209 @@
+"""Export the differential-abundance and WGCNA result tables to Excel workbooks.
+
+Produces two files under data/:
+
+  diff_taxa.xlsx
+    README            what each sheet is, and the filters behind it
+    CLR_LM            CLR linear model, every tested taxon
+    DESeq2            DESeq2, every tested taxon
+    ANCOM_BC2         ANCOM-BC2, every tested taxon
+    *_significant     the q<0.05 subset of each of the three
+    Overlap_summary   the set intersections drawn in the overlap figure
+    Overlap_<set>     one sheet per intersection, with members
+    Exclusive_taxa    the group-exclusive rare taxa table (the figure's table panel)
+    PATRIC_pathogens  differential taxa carrying a curated PATRIC disease record
+
+  wgcna.xlsx
+    README
+    <tag>_module_trait_r / _p / _q   the module-trait heatmap panels as tables
+    <tag>_modules                    which taxon belongs to which module
+    <tag>_module_sizes               taxa per module
+    <tag>_hub_taxa                   highest-kME taxa per module
+
+Output -> data/
+"""
+from __future__ import annotations
+
+import os
+
+import pandas as pd
+
+import mm_common as C
+from mm_preprocess import (PREVALENCE as PREV, MIN_MEAN_ABUND as MIN_AB,
+                           SNF_PREVALENCE as SNF_PREV, SNF_MIN_MEAN_ABUND as SNF_AB)
+
+log = C.get_logger("export_tables")
+DIFF_XLSX = os.path.join(C.DATA, "diff_taxa.xlsx")
+WGCNA_XLSX = os.path.join(C.DATA, "wgcna.xlsx")
+
+
+def _read(*parts, **kw):
+    p = os.path.join(C.RESULTS, *parts)
+    return pd.read_csv(p, **kw) if os.path.exists(p) else None
+
+
+def _sheet(xl, name, df, index=False):
+    """Write a sheet, truncating the name to Excel's 31-character limit."""
+    if df is None or len(df) == 0:
+        return 0
+    df.to_excel(xl, sheet_name=name[:31], index=index)
+    return len(df)
+
+
+def export_diff():
+    rows_readme = []
+    clr = _read("metagenomics", "differential_abundance.csv", index_col=0)
+    if clr is not None:
+        clr = clr.rename_axis("taxon").reset_index().sort_values("qval")
+    des = _read("metagenomics", "deseq2_results.csv")
+    if des is not None:
+        des = des.sort_values("padj")
+    anc = _read("metagenomics", "ancombc", "ancombc2_results.csv")
+    if anc is not None:
+        anc = anc.sort_values("qval")
+    ov = _read("metagenomics", "taxa_overlap.csv")
+    exc = _read("metagenomics", "exclusive", "exclusive_taxa.csv")
+    pat = _read("metagenomics", "pathogen_validation.csv")
+    deseq_ann = _read("metagenomics", "deseq2_pathogen_annotated.csv")
+
+    with pd.ExcelWriter(DIFF_XLSX, engine="openpyxl") as xl:
+        xl.book.create_sheet("README")        # placeholder, filled last
+
+        n_clr = _sheet(xl, "CLR_LM", clr)
+        n_des = _sheet(xl, "DESeq2", des)
+        n_anc = _sheet(xl, "ANCOM_BC2", anc)
+        s_clr = _sheet(xl, "CLR_LM_significant",
+                       clr[clr["qval"] < 0.05] if clr is not None else None)
+        s_des = _sheet(xl, "DESeq2_significant",
+                       des[des["padj"] < 0.05] if des is not None else None)
+        s_anc = _sheet(xl, "ANCOM_BC2_significant",
+                       anc[anc["qval"] < 0.05] if anc is not None else None)
+        rows_readme += [
+            ("CLR_LM", f"CLR linear model ~group+age+sex+log_depth; {n_clr} taxa tested"),
+            ("DESeq2", f"DESeq2 negative binomial ~age+sex+group; {n_des} taxa tested"),
+            ("ANCOM_BC2", f"ANCOM-BC2 ~age+sex+group; {n_anc} taxa tested"),
+            ("CLR_LM_significant", f"{s_clr} taxa at q<0.05"),
+            ("DESeq2_significant", f"{s_des} taxa at padj<0.05"),
+            ("ANCOM_BC2_significant", f"{s_anc} taxa at q<0.05"),
+        ]
+
+        # ---- the intersections drawn in the overlap figure ---- #
+        if ov is not None:
+            _sheet(xl, "Overlap_summary",
+                   ov.assign(n_members=ov["members"].fillna("").apply(
+                       lambda x: 0 if not x else len(x.split("; ")))))
+            rows_readme.append(("Overlap_summary",
+                                "set intersections as drawn in the overlap figure"))
+            for _, r in ov.iterrows():
+                raw = r["members"]
+                members = ([] if pd.isna(raw)
+                           else [m.strip() for m in str(raw).split(";") if m.strip()])
+                nm = ("Ovl_" + str(r["overlap"])
+                      .replace("∩", "_and_").replace("(", "_").replace(")", "")
+                      .replace("/", "_").replace("\\", "_").replace("*", "")
+                      .replace("[", "").replace("]", "").replace(":", "")
+                      .replace(" ", "_"))
+                if _sheet(xl, nm, pd.DataFrame({"taxon": members})):
+                    rows_readme.append((nm[:31], f"{len(members)} taxa in '{r['overlap']}'"))
+
+        # ---- figure 6C: group-exclusive rare taxa ---- #
+        if _sheet(xl, "Exclusive_taxa", exc):
+            rows_readme.append(("Exclusive_taxa",
+                                f"{len(exc)} taxa present in ONE group only, at <=3% of that "
+                                f"group's samples; from the UNFILTERED 3205-taxon table"))
+
+        # ---- PATRIC: differential taxa with a curated disease record ---- #
+        pat_sheet = None
+        if pat is not None:
+            pat_sheet = pat.copy()
+            conf_col = next((c for c in pat_sheet.columns
+                             if "confirm" in c.lower() or "disease" in c.lower()), None)
+            if conf_col is not None and pat_sheet[conf_col].dtype == bool:
+                pat_sheet = pat_sheet.sort_values(conf_col, ascending=False)
+        elif deseq_ann is not None and "is_pathogen" in deseq_ann.columns:
+            pat_sheet = deseq_ann[deseq_ann["is_pathogen"]]
+        if pat_sheet is not None and "patric_status" in pat_sheet.columns:
+            pat_sheet = pat_sheet.copy()
+            pat_sheet.insert(
+                1, "PATRIC_disease_confirmed",
+                pat_sheet["patric_status"].astype(str).str.contains("confirm", case=False))
+            pat_sheet = pat_sheet.sort_values(
+                ["PATRIC_disease_confirmed", "padj"], ascending=[False, True])
+        if _sheet(xl, "PATRIC_pathogens", pat_sheet):
+            rows_readme.append(("PATRIC_pathogens",
+                                "DESeq2-significant taxa queried against BV-BRC/PATRIC; a taxon "
+                                "counts as disease-confirmed when >=1 genome carries a curated "
+                                "disease annotation. NOTE: this inherits DESeq2's liberal "
+                                "calling and is a SCREEN, not a confirmed pathogen set."))
+
+        # ---- README, written last so it carries the real counts ---- #
+        readme = pd.DataFrame(rows_readme, columns=["sheet", "contents"])
+        hdr = pd.DataFrame({
+            "sheet": ["# diff_taxa.xlsx", "# filtering", "# note", "# note", "# note", ""],
+            "contents": [
+                "Differential-abundance results, one tool per sheet.",
+                f"All three tools run on an IDENTICAL filtered set: prevalence >={PREV*100:g}% "
+                f"and mean relative abundance >={MIN_AB:g}.",
+                "DESeq2 is the most liberal of the three even on identical input; "
+                "negative-binomial models are anti-conservative on sparse counts.",
+                "The cross-method intersection is the robust set, not any single tool.",
+                f"SNF-based figures use a different, stricter filter "
+                f"(>={SNF_PREV*100:g}% / >={SNF_AB:g}) and are NOT in this workbook.",
+                ""]})
+        pd.concat([hdr, readme], ignore_index=True).to_excel(
+            xl, sheet_name="README", index=False)
+        xl.book.move_sheet("README", offset=-len(xl.book.sheetnames) + 1)
+    log.info("wrote %s (%d sheets)", os.path.relpath(DIFF_XLSX, C.ROOT),
+             len(pd.ExcelFile(DIFF_XLSX).sheet_names))
+
+
+def export_wgcna():
+    rows_readme = []
+    with pd.ExcelWriter(WGCNA_XLSX, engine="openpyxl") as xl:
+        xl.book.create_sheet("README")
+        for tag, label in [("all", "all samples"), ("asd", "ASD subset")]:
+            for kind, desc in [("cor", "Pearson r"), ("p", "p-value"), ("q", "BH-FDR q")]:
+                df = _read("metagenomics", "wgcna", f"{tag}_module_trait_{kind}.csv",
+                           index_col=0)
+                if df is not None:
+                    df = df.rename_axis("module").reset_index()
+                nm = f"{tag}_module_trait_{kind}"
+                if _sheet(xl, nm, df):
+                    rows_readme.append((nm, f"module-trait {desc}, {label} "
+                                            f"(the heatmap panel of the WGCNA figure)"))
+            mods = _read("metagenomics", "wgcna", f"{tag}_modules.csv")
+            if _sheet(xl, f"{tag}_modules", mods):
+                rows_readme.append((f"{tag}_modules",
+                                    f"which module each taxon belongs to, {label}; "
+                                    f"'grey' = assigned to no module"))
+                sizes = (mods.groupby("module").size().rename("n_taxa")
+                         .sort_values(ascending=False).reset_index())
+                _sheet(xl, f"{tag}_module_sizes", sizes)
+                rows_readme.append((f"{tag}_module_sizes", f"taxa per module, {label}"))
+            hubs = _read("metagenomics", "wgcna", f"{tag}_hub_taxa.csv")
+            if _sheet(xl, f"{tag}_hub_taxa", hubs):
+                rows_readme.append((f"{tag}_hub_taxa",
+                                    f"highest-kME (most central) taxa per module, {label}"))
+        hdr = pd.DataFrame({
+            "sheet": ["# wgcna.xlsx", "# method", "# caution", ""],
+            "contents": [
+                "Adapted WGCNA co-abundance modules on CLR taxa.",
+                f"Signed-hybrid network, biweight midcorrelation, minimum module size 8, "
+                f"on the {PREV*100:g}% / {MIN_AB:g} filtered taxon set.",
+                "Module-trait p-values are per cell; the q sheets carry the BH-FDR "
+                "correction across the whole module x trait grid. Use the q sheets.",
+                ""]})
+        pd.concat([hdr, pd.DataFrame(rows_readme, columns=["sheet", "contents"])],
+                  ignore_index=True).to_excel(xl, sheet_name="README", index=False)
+        xl.book.move_sheet("README", offset=-len(xl.book.sheetnames) + 1)
+    log.info("wrote %s (%d sheets)", os.path.relpath(WGCNA_XLSX, C.ROOT),
+             len(pd.ExcelFile(WGCNA_XLSX).sheet_names))
+
+
+def main():
+    export_diff()
+    export_wgcna()
+
+
+if __name__ == "__main__":
+    main()

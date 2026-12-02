@@ -68,7 +68,7 @@ def main():
         alpha_stats[metric] = {"group_coef_adj": coef, "pval_adj": p}
         ax.set_title(f"{metric}\n(age/sex-adj p={p:.3f})")
     fig.suptitle("Alpha diversity by group (autism vs control)")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "alpha_diversity.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "alpha_diversity.png"), dpi=300); plt.close(fig)
     pd.DataFrame(alpha_stats).T.to_csv(os.path.join(OUT, "alpha_diversity_stats.csv"))
     log.info("alpha diversity adjusted p-values: %s",
              {k: round(v["pval_adj"], 4) for k, v in alpha_stats.items()})
@@ -92,7 +92,7 @@ def main():
         ax.set_xlabel(f"PC1 ({expl[0]:.1f}%)"); ax.set_ylabel(f"PC2 ({expl[1]:.1f}%)")
         ax.set_title(f"{name} PCoA — PERMANOVA F={pe['test statistic']:.2f}, p={pe['p-value']:.3f}")
         ax.legend()
-        fig.tight_layout(); fig.savefig(os.path.join(OUT, f"pcoa_{name}.png"), dpi=130); plt.close(fig)
+        fig.tight_layout(); fig.savefig(os.path.join(OUT, f"pcoa_{name}.png"), dpi=300); plt.close(fig)
     pd.DataFrame(perm_results).T.to_csv(os.path.join(OUT, "permanova.csv"))
     log.info("PERMANOVA (group): %s", {k: round(v["pval"], 4) for k, v in perm_results.items()})
 
@@ -112,18 +112,18 @@ def main():
     ax.set_xlabel("CLR coefficient (autism − control, age/sex-adj)")
     ax.set_ylabel("-log10(q)")
     ax.set_title(f"Differential taxa volcano ({len(sig)} sig at q<0.05)")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_volcano.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_volcano.png"), dpi=300); plt.close(fig)
 
     # top effect-size barplot
     top = da.reindex(da["coef_group"].abs().sort_values(ascending=False).index).head(20)[::-1]
     fig, ax = plt.subplots(figsize=(8, 7))
     ax.barh(range(len(top)), top["coef_group"],
             color=np.where(top["coef_group"] > 0, C.SIG_UP, C.SIG_DOWN))
-    ax.set_yticks(range(len(top))); ax.set_yticklabels([t[:45] for t in top.index], fontsize=7)
+    ax.set_yticks(range(len(top))); ax.set_yticklabels([t[:45] for t in top.index], fontsize=10.5)
     ax.axvline(0, c="k", lw=0.6)
     ax.set_xlabel("CLR coefficient (autism − control)")
     ax.set_title("Top 20 taxa by effect size (red=↑autism, blue=↑control)")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_top_taxa.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_top_taxa.png"), dpi=300); plt.close(fig)
 
     # ===================== AGE-STRATIFIED ANALYSES ===================== #
     # Gut microbiome matures with age; analyse the 3 developmental strata (0-7,
@@ -141,7 +141,7 @@ def main():
                     order=AGES, hue_order=["autism", "control"],
                     palette=PALETTE, ax=ax, fliersize=2, linewidth=0.8)
         pint = inter_alpha.loc[metric, "p_interaction"] if metric in inter_alpha.index else float("nan")
-        ax.set_title(f"{metric}  (group×age p={pint:.2f})", fontsize=9)
+        ax.set_title(f"{metric}  (group×age p={pint:.2f})", fontsize=13.5)
         ax.set_xlabel("age group")
         if ax is not axes[0] and ax.get_legend():
             ax.get_legend().remove()
@@ -152,7 +152,7 @@ def main():
             arows.append({"metric": metric, "age_group": agl, "n_autism": len(a),
                           "n_control": len(k), "p_within": p})
     fig.suptitle("Alpha diversity by age group and diagnosis")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "alpha_by_agegroup.png"), dpi=140); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "alpha_by_agegroup.png"), dpi=300); plt.close(fig)
     pd.DataFrame(arows).to_csv(os.path.join(OUT, "alpha_by_agegroup.csv"), index=False)
     log.info("alpha per age group: within-stratum + interaction computed")
 
@@ -178,11 +178,11 @@ def main():
             m = gsub.values == grp
             ax.scatter(coords[m, 0], coords[m, 1], s=24, alpha=0.75, c=PALETTE[grp], label=grp)
         ax.set_xlabel(f"PC1 ({expl[0]:.0f}%)"); ax.set_ylabel(f"PC2 ({expl[1]:.0f}%)")
-        ax.set_title(f"{agl} (n={len(idx)}; Aitchison PERMANOVA p={pe['p-value']:.3f})", fontsize=9)
+        ax.set_title(f"{agl} (n={len(idx)}; Aitchison PERMANOVA p={pe['p-value']:.3f})", fontsize=13.5)
         if ax is axes[0]:
-            ax.legend(fontsize=8)
+            ax.legend(fontsize=12)
     fig.suptitle("Beta diversity (Aitchison PCoA) within each age group")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "beta_by_agegroup.png"), dpi=140); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "beta_by_agegroup.png"), dpi=300); plt.close(fig)
     pd.DataFrame(brows).to_csv(os.path.join(OUT, "permanova_by_agegroup.csv"), index=False)
     log.info("PERMANOVA within age groups: %s",
              {r["age_group"]: round(r["Aitchison_p"], 3) for r in brows})
@@ -211,14 +211,14 @@ def main():
         fig, ax = plt.subplots(figsize=(7, max(4, 0.32 * len(focus))))
         im = ax.imshow(coef_tab.values.astype(float), cmap="RdBu_r", vmin=-1.5, vmax=1.5, aspect="auto")
         ax.set_xticks(range(coef_tab.shape[1])); ax.set_xticklabels(coef_tab.columns)
-        ax.set_yticks(range(len(focus))); ax.set_yticklabels([t[:38] for t in focus], fontsize=6)
+        ax.set_yticks(range(len(focus))); ax.set_yticklabels([t[:38] for t in focus], fontsize=9)
         for (i, j), v in np.ndenumerate(coef_tab.values.astype(float)):
             if bool(sig_tab.values[i, j]):
-                ax.text(j, i, "*", ha="center", va="center", color="k", fontsize=8)
+                ax.text(j, i, "*", ha="center", va="center", color="k", fontsize=12)
         ax.set_title("Differential taxa: CLR coef (autism−control) by age group\n"
-                     "(* q<0.05; columns: overall + 3 strata)", fontsize=9)
+                     "(* q<0.05; columns: overall + 3 strata)", fontsize=13.5)
         fig.colorbar(im, ax=ax, shrink=0.5, label="CLR coef")
-        fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_stratified.png"), dpi=150); plt.close(fig)
+        fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_stratified.png"), dpi=300); plt.close(fig)
 
     # ===== within-CONTROL age-group taxon changes (developmental reference) ===== #
     # In neurotypical controls, which taxa shift across 0-7 / 8-12 / 13+? This maps
@@ -253,12 +253,12 @@ def main():
         ax.set_xticks(range(len(AGES))); ax.set_xticklabels(AGES)
         ax.set_yticks(range(len(top)))
         ax.set_yticklabels([f"{'* ' if q < 0.05 else ''}{t[:38]}"
-                            for t, q in zip(top["taxon"], top["qval"])], fontsize=6)
+                            for t, q in zip(top["taxon"], top["qval"])], fontsize=9)
         ax.set_xlabel("control age group")
         ax.set_title(f"Controls: taxa changing with age (top {len(top)} by Kruskal-Wallis)\n"
-                     f"z-scored mean CLR across age groups; * q<0.05 ({n_cad} sig)", fontsize=9)
+                     f"z-scored mean CLR across age groups; * q<0.05 ({n_cad} sig)", fontsize=13.5)
         fig.colorbar(im, ax=ax, shrink=0.5, label="z(mean CLR)")
-        fig.tight_layout(); fig.savefig(os.path.join(OUT, "control_age_taxa.png"), dpi=150); plt.close(fig)
+        fig.tight_layout(); fig.savefig(os.path.join(OUT, "control_age_taxa.png"), dpi=300); plt.close(fig)
 
     # ---- pairwise between-age-group comparisons within controls (significance) ---- #
     from itertools import combinations
@@ -287,9 +287,9 @@ def main():
                    c=colors, alpha=0.8, edgecolors="none")
         ax.axhline(-np.log10(0.05), ls="--", c="k", lw=0.8)
         ax.set_xlabel(f"mean CLR diff ({g2} − {g1})"); ax.set_ylabel("-log10(q)")
-        ax.set_title(f"{g1} vs {g2}  ({nsig} sig q<0.05)", fontsize=9)
+        ax.set_title(f"{g1} vs {g2}  ({nsig} sig q<0.05)", fontsize=13.5)
     fig.suptitle("Controls: pairwise between-age-group differential abundance (Mann-Whitney, BH-FDR)")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "control_age_pairwise.png"), dpi=140); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "control_age_pairwise.png"), dpi=300); plt.close(fig)
     if pair_res:
         pd.concat(pair_res).to_csv(os.path.join(OUT, "control_age_pairwise.csv"), index=False)
     log.info("within-control pairwise age comparisons (sig q<0.05): %s", pair_counts)

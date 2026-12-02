@@ -108,8 +108,11 @@ def eigengap(W, kmax=10):
 
 def main():
     C.ensure_dirs(OUT)
-    mg = pd.read_csv(os.path.join(C.PRE, "metagenomics_clr.tsv"), sep="\t", index_col=0)
-    mb = pd.read_csv(os.path.join(C.PRE, "metabolomics_clr.tsv"), sep="\t", index_col=0)
+    # SNF deliberately uses the STRICT (prevalence>=10% / mean>=1e-4, 250-taxon)
+    # matrix while the rest of the pipeline runs on the relaxed 507-taxon set.
+    # Every figure built here states that in its caption.
+    mg = pd.read_csv(os.path.join(C.PRE, "metagenomics_clr_snf.tsv"), sep="\t", index_col=0)
+    mb = pd.read_csv(os.path.join(C.PRE, "metabolomics_clr_snf.tsv"), sep="\t", index_col=0)
     cov = pd.read_csv(os.path.join(C.PRE, "covariates.tsv"), sep="\t", index_col=0)
     group = cov["group"].astype(str)
     samples = list(mg.index)
@@ -144,7 +147,7 @@ def main():
     rc = [PALETTE[group.iloc[i]] for i in order]
     ax.scatter(range(len(order)), [-2] * len(order), c=rc, s=6, marker="s", clip_on=False)
     fig.colorbar(im, ax=ax, shrink=0.7, label="fused similarity")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "snf_network.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "snf_network.png"), dpi=300); plt.close(fig)
 
     # =============== concordance: Mantel + Procrustes =============== #
     d_mg = DistanceMatrix(squareform(pdist(mg.values)), ids=samples)
@@ -176,7 +179,7 @@ def main():
     ax.set_xlabel("metagenomics PLS dim1"); ax.set_ylabel("pathways PLS dim1")
     ax.set_title(f"Cross-omics PLS (canonical r={canon_r[0]:.2f}); Mantel r={r_mantel:.2f}, p={p_mantel:.3f}")
     ax.legend()
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "concordance_pls.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "concordance_pls.png"), dpi=300); plt.close(fig)
 
     # =============== within-autism sPLS to symptom scores =============== #
     scores = pd.read_csv(os.path.join(C.PRE, "clinical_scores.tsv"), sep="\t", index_col=0)
@@ -203,13 +206,13 @@ def main():
     fig, ax = plt.subplots(figsize=(11, 9))
     im = ax.imshow(corr_mat.values, cmap="RdBu_r", vmin=-0.5, vmax=0.5, aspect="auto")
     ax.set_xticks(range(len(score_cols)))
-    ax.set_xticklabels([c[:28] for c in score_cols], rotation=90, fontsize=7)
+    ax.set_xticklabels([c[:28] for c in score_cols], rotation=90, fontsize=10.5)
     ax.set_yticks(range(len(top_feats)))
     ax.set_yticklabels([f.split(":")[0] + ":" + f.split(":")[-1].split(" ")[0][:30] for f in top_feats],
-                       fontsize=6)
+                       fontsize=9)
     ax.set_title("Within-autism: top omics features vs ASD symptom scores (Pearson r)")
     fig.colorbar(im, ax=ax, shrink=0.5, label="r")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "within_autism_spls.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "within_autism_spls.png"), dpi=300); plt.close(fig)
 
     # =============== ASD-only SNF =============== #
     # Fusion restricted to the autism subset. There is no group variable here, so
@@ -243,7 +246,7 @@ def main():
     ax.scatter(range(len(oa)), [-2] * len(oa), s=6, marker="s", clip_on=False,
                c=[C.CAT_PALETTE[lab_a[i]] for i in oa])
     fig.colorbar(im, ax=ax, shrink=0.7, label="fused similarity")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_snf_network.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_snf_network.png"), dpi=300); plt.close(fig)
 
     # (b) ordination of the fused network, coloured by cluster
     Dvis = 1 - Wa / Wa.max()
@@ -255,8 +258,8 @@ def main():
                    c=C.CAT_PALETTE[k], label=f"ASD cluster {k} (n={int((lab_a == k).sum())})")
     ax.set_xlabel("PCoA 1"); ax.set_ylabel("PCoA 2")
     ax.set_title("ASD-only fused network ordination")
-    ax.legend(fontsize=8)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_snf_ordination.png"), dpi=130); plt.close(fig)
+    ax.legend(fontsize=12)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_snf_ordination.png"), dpi=300); plt.close(fig)
 
     # (c) symptom scores vs cluster (complete cases per score, BH-FDR)
     S = scores.loc[a_idx, score_cols].apply(pd.to_numeric, errors="coerce")
@@ -283,11 +286,11 @@ def main():
     ax.barh(range(len(sp)), -np.log10(sp["p"]),
             color=[C.SIG_UP if d > 0 else C.SIG_DOWN for d in sp["delta"]])
     ax.set_yticks(range(len(sp)))
-    ax.set_yticklabels([s[:34] for s in sp["score"]], fontsize=6)
+    ax.set_yticklabels([s[:34] for s in sp["score"]], fontsize=9)
     ax.axvline(-np.log10(0.05), ls="--", lw=0.8, color="grey")
     ax.set_xlabel("-log10 p (Mann-Whitney, cluster 0 vs 1)")
     ax.set_title(f"ASD symptom scores by SNF cluster\n{n_sig_sc} of {len(sdf)} pass BH-FDR q<0.05")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_cluster_scores.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_cluster_scores.png"), dpi=300); plt.close(fig)
 
     # (d) omics features separating the two ASD clusters
     Xa_all = pd.concat([mg.loc[a_idx].add_prefix("MG:"), mb.loc[a_idx].add_prefix("PW:")], axis=1)
@@ -306,11 +309,11 @@ def main():
             color=[C.SIG_UP if d > 0 else C.SIG_DOWN for d in top_f["clr_diff_c1_minus_c0"]])
     ax.set_yticks(range(len(top_f)))
     ax.set_yticklabels([(f.split(":", 1)[0] + ":" + C.pretty_pathway(f.split(":", 1)[1]))[:46]
-                        for f in top_f.index], fontsize=6)
+                        for f in top_f.index], fontsize=9)
     ax.axvline(0, lw=0.8, color="black")
     ax.set_xlabel("CLR mean difference (cluster 1 - cluster 0)")
     ax.set_title("Top omics features separating the two ASD clusters\n(Mann-Whitney, BH-FDR)")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_cluster_features.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_cluster_features.png"), dpi=300); plt.close(fig)
 
     pd.DataFrame({"metric": ["n_asd", "n_cluster0", "n_cluster1", "age_p", "sex_p",
                              "n_scores_tested", "n_scores_sig", "n_features_sig"],
@@ -381,13 +384,13 @@ def main():
     ax.plot([0, lim], [0, lim], ls="--", lw=1, color="grey", label="uniform null")
     ax.scatter(exp, obs, s=22, alpha=0.8, color=C.CAT_PALETTE[0])
     for i in range(min(3, len(cdf))):
-        ax.annotate(cdf.loc[i, "variable"][:22], (exp[i], obs[i]), fontsize=6,
+        ax.annotate(cdf.loc[i, "variable"][:22], (exp[i], obs[i]), fontsize=9,
                     xytext=(4, -2), textcoords="offset points")
     ax.set_xlabel("expected $-\\log_{10}p$"); ax.set_ylabel("observed $-\\log_{10}p$")
     ax.set_title(f"Clinical associations vs uniform null\n{len(cdf)} variables, "
-                 f"{n_cl_sig} pass BH-FDR q<0.05", fontsize=9)
-    ax.legend(fontsize=7)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_qq.png"), dpi=130); plt.close(fig)
+                 f"{n_cl_sig} pass BH-FDR q<0.05", fontsize=13.5)
+    ax.legend(fontsize=10.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_qq.png"), dpi=300); plt.close(fig)
 
     # (b) p-value histogram
     fig, ax = plt.subplots(figsize=(5.5, 4.8))
@@ -397,9 +400,9 @@ def main():
                label=f"uniform expectation ({len(cdf)/20:.1f}/bin)")
     ax.set_xlabel("p-value"); ax.set_ylabel("number of clinical variables")
     ax.set_title(f"p-value distribution\n{n_cl_nom} at p<0.05 vs {exp_nom:.1f} expected "
-                 f"by chance", fontsize=9)
-    ax.legend(fontsize=7)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_phist.png"), dpi=130); plt.close(fig)
+                 f"by chance", fontsize=13.5)
+    ax.legend(fontsize=10.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_phist.png"), dpi=300); plt.close(fig)
 
     # (c) strongest 15 associations
     top_c = cdf.head(15).iloc[::-1]
@@ -407,12 +410,12 @@ def main():
     ax.barh(range(len(top_c)), -np.log10(top_c["p"]), color=C.CAT_PALETTE[0])
     ax.set_yticks(range(len(top_c)))
     ax.set_yticklabels([f"{v[:34]} (n={n})" for v, n in zip(top_c["variable"], top_c["n"])],
-                       fontsize=6)
+                       fontsize=9)
     ax.axvline(-np.log10(0.05), ls="--", lw=0.9, color="grey", label="nominal p=0.05")
     ax.set_xlabel("$-\\log_{10}p$")
-    ax.set_title("Strongest clinical associations (none survive FDR)", fontsize=9)
-    ax.legend(fontsize=7)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_top.png"), dpi=130); plt.close(fig)
+    ax.set_title("Strongest clinical associations (none survive FDR)", fontsize=13.5)
+    ax.legend(fontsize=10.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_top.png"), dpi=300); plt.close(fig)
 
     # (d) GI / transit variables: the hypothesis the methanogen split predicts
     gi_vars = [v for v in cdf["variable"]
@@ -422,13 +425,13 @@ def main():
     fig, ax = plt.subplots(figsize=(6.5, 5.0))
     ax.barh(range(len(gi)), -np.log10(gi["p"]), color=C.CAT_PALETTE[2])
     ax.set_yticks(range(len(gi)))
-    ax.set_yticklabels([f"{v[:38]} (n={n})" for v, n in zip(gi["variable"], gi["n"])], fontsize=6)
+    ax.set_yticklabels([f"{v[:38]} (n={n})" for v, n in zip(gi["variable"], gi["n"])], fontsize=9)
     ax.axvline(-np.log10(0.05), ls="--", lw=0.9, color="grey", label="nominal p=0.05")
     ax.set_xlabel("$-\\log_{10}p$")
     ax.set_title("GI / medication variables\n(methanogen carriage predicts a constipation signal)",
-                 fontsize=9)
-    ax.legend(fontsize=7)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_gi.png"), dpi=130); plt.close(fig)
+                 fontsize=13.5)
+    ax.legend(fontsize=10.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_clinical_gi.png"), dpi=300); plt.close(fig)
 
     gi_best = gi.sort_values("p").iloc[0] if len(gi) else None
     pd.DataFrame({"metric": ["n_tested", "n_sig_fdr", "n_nominal", "expected_nominal",
@@ -473,18 +476,18 @@ def main():
                label="eigengap $\\lambda_{k+1}-\\lambda_k$")
         ax.axvline(k_opt, ls="--", lw=1.0, color=C.SIG_UP)
         ax.annotate(f"k*={k_opt}", xy=(k_opt, max(gaps[:KMAX]) * 0.9),
-                    xytext=(4, 0), textcoords="offset points", fontsize=8,
+                    xytext=(4, 0), textcoords="offset points", fontsize=12,
                     color=C.SIG_UP, fontweight="bold")
         ax.set_xlabel("k"); ax.set_ylabel("value"); ax.set_xticks(ks)
-        ax.set_title(title, fontsize=9); ax.legend(fontsize=7)
+        ax.set_title(title, fontsize=13.5); ax.legend(fontsize=10.5)
 
     fig, ax = plt.subplots(figsize=(6, 4.6))
     gap_panel(ax, ev_all, gap_all, k_all, "Full cohort (n=%d): Laplacian spectrum" % len(samples))
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "eigengap_full.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "eigengap_full.png"), dpi=300); plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(6, 4.6))
     gap_panel(ax, ev_asd, gap_asd, k_asd, "ASD only (n=%d): Laplacian spectrum" % len(a_idx))
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "eigengap_asd.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "eigengap_asd.png"), dpi=300); plt.close(fig)
 
     def plot_clusters(Wm, lab, fname, title, strip=None):
         o = np.argsort(lab)
@@ -493,7 +496,7 @@ def main():
         np.fill_diagonal(Wp, np.nan)
         fig, ax = plt.subplots(figsize=(6.5, 5.6))
         im = ax.imshow(Wp, cmap="magma", vmin=0, vmax=np.percentile(offv, 99.5))
-        ax.set_title(title, fontsize=9)
+        ax.set_title(title, fontsize=13.5)
         ax.set_xticks([]); ax.set_yticks([])
         ax.scatter(range(len(o)), [-2] * len(o), s=6, marker="s", clip_on=False,
                    c=[C.CAT_PALETTE[lab[i] % len(C.CAT_PALETTE)] for i in o])
@@ -501,7 +504,7 @@ def main():
             ax.scatter(range(len(o)), [-6] * len(o), s=6, marker="s", clip_on=False,
                        c=[PALETTE[strip.iloc[i]] for i in o])
         fig.colorbar(im, ax=ax, shrink=0.7, label="fused similarity")
-        fig.tight_layout(); fig.savefig(os.path.join(OUT, fname), dpi=130); plt.close(fig)
+        fig.tight_layout(); fig.savefig(os.path.join(OUT, fname), dpi=300); plt.close(fig)
 
     def spectral_labels(Wm, idx, k):
         return pd.Series(SpectralClustering(n_clusters=k, affinity="precomputed",
@@ -576,12 +579,12 @@ def main():
     fig, ax = plt.subplots(figsize=(6.5, 5.6))
     im = ax.imshow(W5, cmap="magma", vmin=0, vmax=np.percentile(off5, 99.5))
     ax.set_title(f"ASD-only SNF at the elbow k={K5} (sizes {sizes5})\n"
-                 f"cluster~age p={age5_p:.3f}, cluster~sex p={sex5_p:.3f}", fontsize=9)
+                 f"cluster~age p={age5_p:.3f}, cluster~sex p={sex5_p:.3f}", fontsize=13.5)
     ax.set_xticks([]); ax.set_yticks([])
     ax.scatter(range(len(o5)), [-2] * len(o5), s=6, marker="s", clip_on=False,
                c=[col5[cl5.values[i]] for i in o5])
     fig.colorbar(im, ax=ax, shrink=0.7, label="fused similarity")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_network.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_network.png"), dpi=300); plt.close(fig)
 
     # (b) ordination (same PCoA embedding as Figure 13b), coloured by the 5 clusters
     fig, ax = plt.subplots(figsize=(6, 5))
@@ -591,8 +594,8 @@ def main():
                    label=f"c{c} (n={int(mk.sum())})")
     ax.set_xlabel("PCoA 1"); ax.set_ylabel("PCoA 2")
     ax.set_title(f"ASD-only fused network ordination, k={K5}")
-    ax.legend(fontsize=7)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_ordination.png"), dpi=130); plt.close(fig)
+    ax.legend(fontsize=10.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_ordination.png"), dpi=300); plt.close(fig)
 
     # (c) symptom scores across the 5 clusters (Kruskal-Wallis, BH-FDR)
     rows5 = []
@@ -611,12 +614,12 @@ def main():
     sp5 = s5.iloc[::-1]
     ax.barh(range(len(sp5)), -np.log10(sp5["p"]), color=C.CAT_PALETTE[0])
     ax.set_yticks(range(len(sp5)))
-    ax.set_yticklabels([s[:34] for s in sp5["score"]], fontsize=6)
+    ax.set_yticklabels([s[:34] for s in sp5["score"]], fontsize=9)
     ax.axvline(-np.log10(0.05), ls="--", lw=0.8, color="grey")
     ax.set_xlabel("$-\\log_{10}p$ (Kruskal-Wallis across 5 clusters)")
     ax.set_title(f"ASD symptom scores by k={K5} cluster\n{n_sig_s5} of {len(s5)} pass BH-FDR q<0.05",
-                 fontsize=9)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_scores.png"), dpi=130); plt.close(fig)
+                 fontsize=13.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_scores.png"), dpi=300); plt.close(fig)
 
     # (d) top omics features across the 5 clusters: per-cluster mean CLR, z-scored
     fp5 = pd.Series({f: stats.kruskal(*[Xa_all.loc[cl5 == c, f] for c in range(K5)])[1]
@@ -630,14 +633,14 @@ def main():
     fig, ax = plt.subplots(figsize=(6.0, 6.4))
     im = ax.imshow(Mz.values, cmap="RdBu_r", vmin=-2, vmax=2, aspect="auto")
     ax.set_xticks(range(K5))
-    ax.set_xticklabels([f"c{c}\n(n={sizes5[c]})" for c in range(K5)], fontsize=7)
+    ax.set_xticklabels([f"c{c}\n(n={sizes5[c]})" for c in range(K5)], fontsize=10.5)
     ax.set_yticks(range(len(top5)))
     ax.set_yticklabels([(f.split(":", 1)[0] + ":" + C.pretty_pathway(f.split(":", 1)[1]))[:44]
-                        for f in top5], fontsize=5.5)
+                        for f in top5], fontsize=9)
     ax.set_title(f"Top 25 features across k={K5} clusters\n(Kruskal-Wallis; per-cluster mean CLR, "
-                 f"z-scored by row)", fontsize=9)
+                 f"z-scored by row)", fontsize=13.5)
     fig.colorbar(im, ax=ax, shrink=0.6, label="z")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_features.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_features.png"), dpi=300); plt.close(fig)
 
     # clinical association across the 5 clusters (same family as Figure 14)
     rows5c = []
@@ -670,7 +673,7 @@ def main():
     n_sig_c5 = int((c5["q"] < 0.05).sum())
 
     # methanogen carriage per cluster: does k=5 just subdivide the k=2 split?
-    rel_mg = pd.read_csv(os.path.join(C.PRE, "metagenomics_filt.tsv"), sep="\t", index_col=0)
+    rel_mg = pd.read_csv(os.path.join(C.PRE, "metagenomics_filt_snf.tsv"), sep="\t", index_col=0)
     mcols = [c for c in rel_mg.columns if "Methanobrevibacter" in c]
     carr = (rel_mg.loc[a_idx, mcols].sum(axis=1) > 0)
     carr_tab = pd.DataFrame({"n": cl5.value_counts().sort_index(),
@@ -684,13 +687,13 @@ def main():
             color=[C.SIG_UP if q < 0.05 else C.CAT_PALETTE[0] for q in topc5["q"]])
     ax.set_yticks(range(len(topc5)))
     ax.set_yticklabels([f"{v[:32]} (n={n})" for v, n in zip(topc5["variable"], topc5["n"])],
-                       fontsize=6)
+                       fontsize=9)
     ax.axvline(-np.log10(0.05), ls="--", lw=0.9, color="grey", label="nominal p=0.05")
     ax.set_xlabel("$-\\log_{10}p$")
     ax.set_title(f"Clinical variables across k={K5} clusters\n{n_sig_c5} of {len(c5)} pass "
-                 f"BH-FDR q<0.05 (red)", fontsize=9)
-    ax.legend(fontsize=7)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_clinical.png"), dpi=130); plt.close(fig)
+                 f"BH-FDR q<0.05 (red)", fontsize=13.5)
+    ax.legend(fontsize=10.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_clinical.png"), dpi=300); plt.close(fig)
 
     # (f) what defines each cluster: epilepsy / anticonvulsant / methanogen carriage
     def pct_yes(col):
@@ -709,11 +712,11 @@ def main():
                                           [C.SIG_UP, "#f0b4dc", C.CAT_PALETTE[0]])):
         ax.bar(xpos + (i - 1) * wbar, prof[cname].values, wbar, label=cname, color=colr)
     ax.set_xticks(xpos)
-    ax.set_xticklabels([f"c{c}\n(n={sizes5[c]})" for c in range(K5)], fontsize=8)
+    ax.set_xticklabels([f"c{c}\n(n={sizes5[c]})" for c in range(K5)], fontsize=12)
     ax.set_ylabel("% of cluster"); ax.set_ylim(0, 100)
-    ax.set_title(f"Cluster profiles at k={K5}: two distinct axes", fontsize=9)
-    ax.legend(fontsize=7)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_profile.png"), dpi=130); plt.close(fig)
+    ax.set_title(f"Cluster profiles at k={K5}: two distinct axes", fontsize=13.5)
+    ax.legend(fontsize=10.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "asd_k5_profile.png"), dpi=300); plt.close(fig)
 
     cross52 = pd.crosstab(cl5, cl_a)
     carr_tab.to_csv(os.path.join(OUT, "asd_k5_methanogen.csv"))
@@ -779,7 +782,7 @@ def main():
     draw_net(axes[1], Cc, "Control")
     fig.suptitle(f"Taxon co-abundance networks ({K} most-variable taxa, |Pearson r|>={THR}; "
                  f"red +, blue −)")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_network.png"), dpi=150); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_network.png"), dpi=300); plt.close(fig)
 
     log.info("SNF/concordance/within-autism analysis complete -> %s", os.path.relpath(OUT, C.ROOT))
 

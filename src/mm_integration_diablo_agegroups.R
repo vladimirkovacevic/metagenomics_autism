@@ -60,7 +60,7 @@ for (k in seq_along(ages)) {
                                  AUC_insample = round(obs, 3), perm_p = round(pval, 4))
   log("%s: n=%d BER=%.3f AUC_cv=%.3f perm_p=%.4f", agl, length(idx), ber, auc_cv, pval)
 
-  png(file.path(OUT, sprintf("diablo_age_%d.png", k)), width = 1400, height = 700, res = 170)
+  png(file.path(OUT, sprintf("diablo_age_%d.png", k)), width = 1.765*(1400), height = 1.765*(700), res = 300)
   tryCatch(print(plotIndiv(model, ind.names = FALSE, legend = TRUE, ellipse = TRUE,
                            col.per.group = grp_col,
                            title = sprintf("DIABLO — age %s (n=%d)", agl, length(idx)))),

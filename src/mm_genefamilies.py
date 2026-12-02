@@ -35,6 +35,14 @@ def sample_files():
 
 
 def main():
+    # The per-sample HUMAnN tables live inside data/metabolomics_raw_data/archive.zip
+    # and must be extracted before this step can run. Without them the matrix is
+    # empty and downstream transforms fail with an opaque numpy error, so skip
+    # loudly instead.
+    if not sample_files():
+        log.warning("NO INPUT FILES in %s -- extract archive.zip (198 per-sample "
+                    "HUMAnN tables) to run this step; skipping", GF_DIR)
+        return
     C.ensure_dirs(OUT)
     files = sample_files()
     cov = pd.read_csv(os.path.join(C.PRE, "covariates.tsv"), sep="\t", index_col=0)
@@ -95,7 +103,7 @@ def main():
     ax.set_xlabel("CLR coefficient (autism − control, age/sex-adj)")
     ax.set_ylabel("-log10(q)")
     ax.set_title(f"Gene-family (UniRef90) differential abundance\n({nsig} sig at q<0.05 of {len(da)})")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "genefamilies_volcano.png"), dpi=150); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "genefamilies_volcano.png"), dpi=300); plt.close(fig)
 
     top = da[da["qval"] < 0.05].reindex(
         da["coef_group"].abs().sort_values(ascending=False).index).dropna().head(25)[::-1]
@@ -103,11 +111,11 @@ def main():
         fig, ax = plt.subplots(figsize=(8, max(4, 0.32 * len(top))))
         ax.barh(range(len(top)), top["coef_group"],
                 color=np.where(top["coef_group"] > 0, C.SIG_UP, C.SIG_DOWN))
-        ax.set_yticks(range(len(top))); ax.set_yticklabels([t[:34] for t in top.index], fontsize=6)
+        ax.set_yticks(range(len(top))); ax.set_yticklabels([t[:34] for t in top.index], fontsize=9)
         ax.axvline(0, c="k", lw=0.6)
         ax.set_xlabel("CLR coefficient (autism − control)")
         ax.set_title("Top differential gene families (UniRef90; red ↑autism, blue ↑control)")
-        fig.tight_layout(); fig.savefig(os.path.join(OUT, "genefamilies_top.png"), dpi=150); plt.close(fig)
+        fig.tight_layout(); fig.savefig(os.path.join(OUT, "genefamilies_top.png"), dpi=300); plt.close(fig)
     log.info("gene-family analysis complete -> %s", os.path.relpath(OUT, C.ROOT))
 
 

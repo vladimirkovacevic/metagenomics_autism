@@ -70,7 +70,7 @@ for (b in names(X)) {
 savep <- function(name, w = 1500, h = 1300, expr) {
   fp <- file.path(OUT, name)
   tryCatch({
-    png(fp, width = w, height = h, res = 170); print(expr); dev.off()
+    png(fp, width = 1.765*(w), height = 1.765*(h), res = 300); print(expr); dev.off()
     if (file.exists(fp)) log("wrote %s", name) else log("SKIP %s: no file produced", name)
   }, error = function(e) { if (dev.cur() > 1) dev.off(); log("SKIP %s: %s", name, conditionMessage(e)) })
 }

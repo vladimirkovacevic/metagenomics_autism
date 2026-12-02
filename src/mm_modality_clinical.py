@@ -95,7 +95,7 @@ def main():
     sexct = pd.crosstab(cov["sex"], group)
     sexct.plot(kind="bar", ax=ax2, color=[PALETTE["autism"], PALETTE["control"]])
     ax2.set_title("Sex distribution by group"); ax2.set_xlabel("sex"); ax2.set_ylabel("samples")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "age_sex_distribution.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "age_sex_distribution.png"), dpi=300); plt.close(fig)
 
     # ---- clinical missingness distribution (PLAN_MM.md §6.3) ---- #
     miss = analysis.drop(columns=["group"], errors="ignore").isna().mean().sort_values()
@@ -103,7 +103,7 @@ def main():
     ax.hist(miss.values, bins=30, color=C.CAT_PALETTE[0])
     ax.set_xlabel("fraction missing"); ax.set_ylabel("number of variables")
     ax.set_title(f"Clinical variable missingness ({len(miss)} variables)")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "missingness.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "missingness.png"), dpi=300); plt.close(fig)
     log.info("missingness: median %.0f%% across %d clinical variables",
              100 * miss.median(), len(miss))
 
@@ -118,13 +118,13 @@ def main():
         fig, ax = plt.subplots(figsize=(10, 9))
         im = ax.imshow(zz.values, aspect="auto", cmap="RdBu_r", vmin=-2.5, vmax=2.5)
         ax.set_xticks(range(zz.shape[1]))
-        ax.set_xticklabels([c[:30] for c in zz.columns], rotation=90, fontsize=6)
+        ax.set_xticklabels([c[:30] for c in zz.columns], rotation=90, fontsize=9)
         ax.set_yticks([])
         rc = [PALETTE[group.loc[s]] for s in zz.index]
         ax.scatter([-1.2] * len(zz), range(len(zz)), c=rc, s=8, clip_on=False, marker="s")
         ax.set_title("Clinical summary scores (z), ward-clustered; left bar = group")
         fig.colorbar(im, ax=ax, shrink=0.5, label="z-score")
-        fig.tight_layout(); fig.savefig(os.path.join(OUT, "scores_heatmap.png"), dpi=130); plt.close(fig)
+        fig.tight_layout(); fig.savefig(os.path.join(OUT, "scores_heatmap.png"), dpi=300); plt.close(fig)
         log.info("score heatmap: %d complete-case samples x %d scores", *zz.shape)
 
     # ---- L1-regularized logistic regression: clinical -> group ---------- #
@@ -158,12 +158,12 @@ def main():
         fig, ax = plt.subplots(figsize=(7, max(3, 0.35 * len(top))))
         ax.barh(range(len(top)), top.values,
                 color=np.where(top.values > 0, C.SIG_UP, C.SIG_DOWN))
-        ax.set_yticks(range(len(top))); ax.set_yticklabels([c[:34] for c in top.index], fontsize=7)
+        ax.set_yticks(range(len(top))); ax.set_yticklabels([c[:34] for c in top.index], fontsize=10.5)
         ax.axvline(0, c="k", lw=0.6)
         ax.set_xlabel("L1 logistic coefficient (+ → autism)")
         ax.set_title(f"Clinical predictors of group\n(L1 logistic; CV AUC={metrics['AUC']:.2f}, "
                      f"acc={metrics['accuracy']:.2f})")
-        fig.tight_layout(); fig.savefig(os.path.join(OUT, "logreg_coefficients.png"), dpi=160); plt.close(fig)
+        fig.tight_layout(); fig.savefig(os.path.join(OUT, "logreg_coefficients.png"), dpi=300); plt.close(fig)
 
     log.info("clinical analysis complete -> %s", os.path.relpath(OUT, C.ROOT))
 

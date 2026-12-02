@@ -44,7 +44,7 @@ def main():
         ax.scatter(pcs[m, 0], pcs[m, 1], s=28, alpha=0.7, c=PALETTE[g], label=g)
     ax.set_xlabel(f"PC1 ({expl[0]:.1f}%)"); ax.set_ylabel(f"PC2 ({expl[1]:.1f}%)")
     ax.set_title("Functional pathways PCA (CLR) by group"); ax.legend()
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "pca.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "pca.png"), dpi=300); plt.close(fig)
 
     # ---- differential pathway abundance (CLR-LM, age/sex-adjusted, BH-FDR) ---- #
     da = C.differential_lm(clr, cov)
@@ -60,18 +60,18 @@ def main():
     ax.set_xlabel("CLR coefficient (autism − control, age/sex-adj)")
     ax.set_ylabel("-log10(q)")
     ax.set_title(f"Differential pathways volcano ({len(sig)} sig at q<0.05)")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_volcano.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_volcano.png"), dpi=300); plt.close(fig)
 
     top = da.reindex(da["coef_group"].abs().sort_values(ascending=False).index).head(20)[::-1]
     fig, ax = plt.subplots(figsize=(9, 7))
     ax.barh(range(len(top)), top["coef_group"],
             color=np.where(top["coef_group"] > 0, C.SIG_UP, C.SIG_DOWN))
     ax.set_yticks(range(len(top)))
-    ax.set_yticklabels([t[:52] for t in top.index], fontsize=7)
+    ax.set_yticklabels([t[:52] for t in top.index], fontsize=10.5)
     ax.axvline(0, c="k", lw=0.6)
     ax.set_xlabel("CLR coefficient (autism − control)")
     ax.set_title("Top 20 pathways by effect size (red=↑autism, blue=↑control)")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_top_pathways.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "differential_top_pathways.png"), dpi=300); plt.close(fig)
 
     # ---- group×age interaction (effect modification by age band) ---- #
     inter = C.interaction_lm(clr, cov)
@@ -100,11 +100,11 @@ def main():
             m = gsub.values == grp
             ax.scatter(coords[m, 0], coords[m, 1], s=24, alpha=0.75, c=PALETTE[grp], label=grp)
         ax.set_xlabel(f"PC1 ({expl[0]:.0f}%)"); ax.set_ylabel(f"PC2 ({expl[1]:.0f}%)")
-        ax.set_title(f"{agl} (n={len(idx)}; PERMANOVA p={pe['p-value']:.3f})", fontsize=9)
+        ax.set_title(f"{agl} (n={len(idx)}; PERMANOVA p={pe['p-value']:.3f})", fontsize=13.5)
         if ax is axes[0]:
-            ax.legend(fontsize=8)
+            ax.legend(fontsize=12)
     fig.suptitle("Functional pathways: PCoA + PERMANOVA within each age group")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "pw_beta_by_agegroup.png"), dpi=140); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "pw_beta_by_agegroup.png"), dpi=300); plt.close(fig)
     pd.DataFrame(brows).to_csv(os.path.join(OUT, "pw_permanova_by_agegroup.csv"), index=False)
     log.info("functional PERMANOVA within age groups: %s",
              {r["age_group"]: round(r["PERMANOVA_p"], 3) for r in brows})
@@ -129,14 +129,14 @@ def main():
         fig, ax = plt.subplots(figsize=(7, max(4, 0.32 * len(focus))))
         im = ax.imshow(coef_tab.values.astype(float), cmap="RdBu_r", vmin=-1.0, vmax=1.0, aspect="auto")
         ax.set_xticks(range(coef_tab.shape[1])); ax.set_xticklabels(coef_tab.columns)
-        ax.set_yticks(range(len(focus))); ax.set_yticklabels([t[:42] for t in focus], fontsize=6)
+        ax.set_yticks(range(len(focus))); ax.set_yticklabels([t[:42] for t in focus], fontsize=9)
         for (i, j), v in np.ndenumerate(coef_tab.values.astype(float)):
             if bool(sig_tab.values[i, j]):
-                ax.text(j, i, "*", ha="center", va="center", color="k", fontsize=8)
+                ax.text(j, i, "*", ha="center", va="center", color="k", fontsize=12)
         ax.set_title("Functional pathways: CLR coef (autism−control) by age group\n"
-                     "(* q<0.05; columns: overall + 3 strata)", fontsize=9)
+                     "(* q<0.05; columns: overall + 3 strata)", fontsize=13.5)
         fig.colorbar(im, ax=ax, shrink=0.5, label="CLR coef")
-        fig.tight_layout(); fig.savefig(os.path.join(OUT, "pw_differential_stratified.png"), dpi=150); plt.close(fig)
+        fig.tight_layout(); fig.savefig(os.path.join(OUT, "pw_differential_stratified.png"), dpi=300); plt.close(fig)
 
     log.info("functional-pathway analysis complete -> %s", os.path.relpath(OUT, C.ROOT))
 

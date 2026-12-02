@@ -72,9 +72,9 @@ def main():
     fig = plt.figure(figsize=(13.5, 6.6))
     axv = fig.add_axes([0.0, 0.0, 0.6, 1.0]); axt = fig.add_axes([0.6, 0.02, 0.4, 0.96]); axt.axis("off")
     venn(sets, ax=axv, cmap=[C.CAT_PALETTE[0], C.CAT_PALETTE[1], C.CAT_PALETTE[2], C.CAT_PALETTE[3]],
-         fontsize=8, legend_loc="upper left")
+         fontsize=12, legend_loc="upper left")
     axv.set_title("Overlap of ASD differential taxa: 3 methods vs Chen et al.",
-                  fontsize=12, fontweight="bold")
+                  fontsize=18, fontweight="bold")
 
     def block(title, items, col):
         out = [(title, True, col)]
@@ -97,7 +97,7 @@ def main():
 
     y = 0.99
     for text, bold, col in rows:
-        axt.text(0.0, y, text, transform=axt.transAxes, fontsize=7.6, va="top",
+        axt.text(0.0, y, text, transform=axt.transAxes, fontsize=11.4, va="top",
                  fontweight="bold" if bold else "normal", color=col,
                  fontstyle="italic" if text.strip().startswith("•") else "normal")
         y -= 0.028
@@ -107,7 +107,7 @@ def main():
                               [all4, study3, clr_anc, sorted(An & Bn), sorted(Cn & Bn),
                                sorted(Dn & Bn), absent]]}).to_csv(
         os.path.join(OUT, "taxa_overlap.csv"), index=False)
-    fig.savefig(os.path.join(OUT, "taxa_overlap_venn.png"), dpi=170, bbox_inches="tight")
+    fig.savefig(os.path.join(OUT, "taxa_overlap_venn.png"), dpi=300, bbox_inches="tight")
     plt.close(fig)
     log.info("4-set taxa overlap figure written -> %s", os.path.relpath(OUT, C.ROOT))
 

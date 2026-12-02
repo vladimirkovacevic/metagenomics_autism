@@ -405,9 +405,9 @@ def validate(common, mg, mb, clin):
 def _text_page(pdf: PdfPages, title: str, lines: list[str]):
     """Render a plain text page into the PDF."""
     fig = plt.figure(figsize=(8.27, 11.69))  # A4 portrait
-    fig.text(0.07, 0.95, title, fontsize=16, fontweight="bold", va="top")
+    fig.text(0.07, 0.95, title, fontsize=24, fontweight="bold", va="top")
     body = "\n".join(lines)
-    fig.text(0.07, 0.89, body, fontsize=9, va="top", family="monospace", wrap=True)
+    fig.text(0.07, 0.89, body, fontsize=13.5, va="top", family="monospace", wrap=True)
     pdf.savefig(fig)
     plt.close(fig)
 
@@ -461,7 +461,7 @@ def build_report(common, mg, mb, clin):
         ]
         ax1.bar(stages, vals, color="#4C72B0")
         for i, v in enumerate(vals):
-            ax1.text(i, v + 1, str(v), ha="center", fontsize=10)
+            ax1.text(i, v + 1, str(v), ha="center", fontsize=15)
         ax1.set_title("Sample counts through harmonization")
         ax1.set_ylabel("samples")
 
@@ -471,7 +471,7 @@ def build_report(common, mg, mb, clin):
             color=["#C44E52", "#55A868"],
         )
         for i, v in enumerate([PROV.n_autism, PROV.n_control]):
-            ax2.text(i, v + 0.5, str(v), ha="center", fontsize=10)
+            ax2.text(i, v + 0.5, str(v), ha="center", fontsize=15)
         ax2.set_title("Final cohort composition")
         ax2.set_ylabel("samples")
         fig.tight_layout()
@@ -484,7 +484,7 @@ def build_report(common, mg, mb, clin):
         top = mg.mean(axis=0).sort_values(ascending=False).head(15)[::-1]
         ax1.barh(range(len(top)), top.values, color="#4C72B0")
         ax1.set_yticks(range(len(top)))
-        ax1.set_yticklabels([t[:40] for t in top.index], fontsize=7)
+        ax1.set_yticklabels([t[:40] for t in top.index], fontsize=10.5)
         ax1.set_title("Top 15 taxa by mean relative abundance")
         ax1.set_xlabel("mean bracken_frac")
 

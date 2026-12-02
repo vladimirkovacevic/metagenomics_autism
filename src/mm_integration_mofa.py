@@ -84,10 +84,10 @@ def main():
     ax.set_xticks(range(r2df.shape[1])); ax.set_xticklabels(r2df.columns, rotation=45, ha="right")
     for (i, j), v in np.ndenumerate(r2df.values):
         ax.text(j, i, f"{v:.1f}", ha="center", va="center",
-                color="w" if v < r2df.values.max() * 0.6 else "k", fontsize=7)
+                color="w" if v < r2df.values.max() * 0.6 else "k", fontsize=10.5)
     ax.set_title("MOFA variance explained (%) per factor per view")
     fig.colorbar(im, ax=ax, shrink=0.7, label="% variance")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "variance_explained.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "variance_explained.png"), dpi=300); plt.close(fig)
     log.info("variance explained per view: %s", r2df.sum(axis=1).round(1).to_dict())
 
     # ---- factor-covariate association ---- #
@@ -122,7 +122,7 @@ def main():
     ax.set_xlabel(f"{best[0]} (group p={assoc.loc[best[0],'p_group']:.1e})")
     ax.set_ylabel(f"{best[1]} (group p={assoc.loc[best[1],'p_group']:.1e})")
     ax.set_title("MOFA factors most associated with group"); ax.legend()
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "factor_scatter.png"), dpi=130); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "factor_scatter.png"), dpi=300); plt.close(fig)
 
     # ---- top feature weights for the top group factor ---- #
     topf = best[0]
@@ -136,10 +136,10 @@ def main():
         ax.barh(range(len(sel)), sel.values,
                 color=np.where(sel.values > 0, C.SIG_UP, C.SIG_DOWN))
         ax.set_yticks(range(len(sel)))
-        ax.set_yticklabels([c[:44] for c in sel.index], fontsize=7)
+        ax.set_yticklabels([c[:44] for c in sel.index], fontsize=10.5)
         ax.axvline(0, c="k", lw=0.6)
         ax.set_title(f"{topf} top weights — {v}")
-        fig.tight_layout(); fig.savefig(os.path.join(OUT, f"weights_{topf}_{v}.png"), dpi=130); plt.close(fig)
+        fig.tight_layout(); fig.savefig(os.path.join(OUT, f"weights_{topf}_{v}.png"), dpi=300); plt.close(fig)
 
     # ---- factor vs clinical-variable correlation heatmap ---- #
     analysis = pd.read_csv(os.path.join(C.PRE, "clinical_analysis.tsv"), sep="\t", index_col=0)
@@ -161,10 +161,10 @@ def main():
     im = ax.imshow(cmat.astype(float).values, cmap="RdBu_r", vmin=-0.6, vmax=0.6, aspect="auto")
     ax.set_yticks(range(len(cmat))); ax.set_yticklabels(cmat.index)
     ax.set_xticks(range(cmat.shape[1])); ax.set_xticklabels([c[:24] for c in cmat.columns],
-                                                            rotation=90, fontsize=6)
+                                                            rotation=90, fontsize=9)
     ax.set_title("MOFA factor – clinical variable correlation (Spearman; scores autism-only)")
     fig.colorbar(im, ax=ax, shrink=0.7, label="rho")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "factor_clinical_heatmap.png"), dpi=150); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "factor_clinical_heatmap.png"), dpi=300); plt.close(fig)
     log.info("factor-clinical correlation heatmap written")
 
     # ---- XGBoost on factors -> group (stratified 5-fold CV) ---- #
@@ -192,8 +192,8 @@ def main():
     ax2.bar(list(xgb_metrics), list(xgb_metrics.values()), color=C.CAT_PALETTE[3])
     ax2.set_ylim(0, 1); ax2.set_title("XGBoost 5-fold CV (factors → group)")
     for i, v in enumerate(xgb_metrics.values()):
-        ax2.text(i, v + 0.02, f"{v:.2f}", ha="center", fontsize=9)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "xgboost_factors.png"), dpi=150); plt.close(fig)
+        ax2.text(i, v + 0.02, f"{v:.2f}", ha="center", fontsize=13.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "xgboost_factors.png"), dpi=300); plt.close(fig)
 
     log.info("MOFA analysis complete -> %s", os.path.relpath(OUT, C.ROOT))
 

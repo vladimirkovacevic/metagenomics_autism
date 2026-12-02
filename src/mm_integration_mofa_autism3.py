@@ -87,9 +87,9 @@ def main():
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 4.4), gridspec_kw={"width_ratios": [3, 1]})
     im = ax1.imshow(r2df.values, aspect="auto", cmap="viridis")
     ax1.set_yticks(range(len(views))); ax1.set_yticklabels(views)
-    ax1.set_xticks(range(nfac)); ax1.set_xticklabels(facnames, rotation=45, ha="right", fontsize=7)
+    ax1.set_xticks(range(nfac)); ax1.set_xticklabels(facnames, rotation=45, ha="right", fontsize=10.5)
     for (i, j), v in np.ndenumerate(r2df.values):
-        ax1.text(j, i, f"{v:.1f}", ha="center", va="center", fontsize=6,
+        ax1.text(j, i, f"{v:.1f}", ha="center", va="center", fontsize=9,
                  color="w" if v < r2df.values.max() * 0.6 else "k")
     ax1.set_title("Variance explained (%) per factor per view — factor importance")
     fig.colorbar(im, ax=ax1, shrink=0.7, label="% variance")
@@ -97,7 +97,7 @@ def main():
     ax2.barh(range(len(views)), tot.values, color=[C.CAT_PALETTE[0], C.CAT_PALETTE[2], C.CAT_PALETTE[1]])
     ax2.set_yticks(range(len(views))); ax2.set_yticklabels(views)
     ax2.set_xlabel("total % variance"); ax2.set_title("Total per view")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "mofa_asd3_variance.png"), dpi=150); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "mofa_asd3_variance.png"), dpi=300); plt.close(fig)
 
     # -------- Figure: factor associations with covariates + symptom scores --------
     age = pd.to_numeric(cov.loc[aut, "age"], errors="coerce")
@@ -113,12 +113,12 @@ def main():
     amat.astype(float).to_csv(os.path.join(OUT, "mofa_asd3_association.csv"))
     fig, ax = plt.subplots(figsize=(12, 4.6))
     im = ax.imshow(amat.astype(float).values, cmap="RdBu_r", vmin=-0.6, vmax=0.6, aspect="auto")
-    ax.set_yticks(range(nfac)); ax.set_yticklabels(facnames, fontsize=8)
+    ax.set_yticks(range(nfac)); ax.set_yticklabels(facnames, fontsize=12)
     ax.set_xticks(range(amat.shape[1])); ax.set_xticklabels([c[:22] for c in amat.columns],
-                                                            rotation=90, fontsize=6)
+                                                            rotation=90, fontsize=9)
     ax.set_title("ASD 3-block MOFA: factor – covariate/symptom-score correlation (Spearman)")
     fig.colorbar(im, ax=ax, shrink=0.7, label="rho")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "mofa_asd3_association.png"), dpi=150); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "mofa_asd3_association.png"), dpi=300); plt.close(fig)
 
     # -------- Per-factor feature importances (weights), one figure per factor --------
     for k, fac in enumerate(facnames):
@@ -134,10 +134,10 @@ def main():
                     color=np.where(sel.values > 0, C.SIG_UP, C.SIG_DOWN))
             ax.axvline(0, c="k", lw=0.6)
             ax.set_yticks(range(len(sel)))
-            ax.set_yticklabels([s[:36] for s in sel.index], fontsize=6)
-            ax.set_title(f"{v}  ({r2df.loc[v, fac]:.1f}% var)", fontsize=9)
+            ax.set_yticklabels([s[:36] for s in sel.index], fontsize=9)
+            ax.set_title(f"{v}  ({r2df.loc[v, fac]:.1f}% var)", fontsize=13.5)
         fig.suptitle(f"ASD 3-block MOFA — {fac}: feature importances (weights) per view", fontweight="bold")
-        fig.tight_layout(); fig.savefig(os.path.join(OUT, f"mofa_asd3_weights_{fac}.png"), dpi=140); plt.close(fig)
+        fig.tight_layout(); fig.savefig(os.path.join(OUT, f"mofa_asd3_weights_{fac}.png"), dpi=300); plt.close(fig)
     log.info("ASD 3-block MOFA complete: %d factors, per-factor weight figures written -> %s",
              nfac, os.path.relpath(OUT, C.ROOT))
 

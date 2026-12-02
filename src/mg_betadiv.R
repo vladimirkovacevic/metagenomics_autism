@@ -80,19 +80,19 @@ write.csv(data.frame(metric = names(disp),
           file.path(OUT, "betadisper.csv"), row.names = FALSE)
 
 # ---- figure: variance explained per term, and dispersion per group ---- #
-png(file.path(OUT, "betadiv.png"), width = 2000, height = 900, res = 165)
+png(file.path(OUT, "betadiv.png"), width = 1.818*(2000), height = 1.818*(900), res = 300)
 par(mfrow = c(1, 3), mar = c(7, 4.5, 3.4, 1))
 
 adj <- res[res$term != "group (unadjusted)", ]
 for (nm in c("BrayCurtis", "Aitchison")) {
   sub <- adj[adj$metric == nm, ]
-  bp <- barplot(100 * sub$R2, names.arg = sub$term, las = 2, cex.names = 0.8,
+  bp <- barplot(100 * sub$R2, names.arg = sub$term, las = 2, cex.names = 1.16,
                 col = ifelse(sub$term == "group", "#d7191c", "#3287be"),
                 ylab = "variance explained (%)",
                 main = sprintf("%s: adonis2 (by margin)\ngroup R2=%.1f%%, p=%.3f", nm,
                                100 * sub$R2[sub$term == "group"],
                                sub$p[sub$term == "group"]))
-  text(bp, 100 * sub$R2, labels = sprintf("p=%.3f", sub$p), pos = 3, cex = 0.75, xpd = NA)
+  text(bp, 100 * sub$R2, labels = sprintf("p=%.3f", sub$p), pos = 3, cex = 1.09, xpd = NA)
 }
 
 par(mar = c(5, 4.5, 3.4, 1))
@@ -100,6 +100,6 @@ bdA <- disp[["Aitchison"]]
 boxplot(bdA$bd$distances ~ cov$group, col = c("#ff7d55", "#3287be"),
         xlab = "", ylab = "distance to group centroid (Aitchison)",
         main = sprintf("Beta dispersion (PERMDISP)\nF=%.2f, p=%.3f", bdA$F, bdA$p))
-points(jitter(as.numeric(cov$group), 0.7), bdA$bd$distances, pch = 16, cex = 0.5, col = "grey25")
+points(jitter(as.numeric(cov$group), 0.7), bdA$bd$distances, pch = 16, cex = 0.8, col = "grey25")
 dev.off()
 log("beta-diversity figure written -> %s", file.path(OUT, "betadiv.png"))

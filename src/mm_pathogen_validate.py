@@ -138,11 +138,11 @@ def main():
         labels = [f"{t.split()[0][:14]} {t.split()[1] if len(t.split())>1 else ''}"
                   f"  [{d}]" for t, d in zip(cf["query_species"].fillna(cf["taxon"]),
                                              cf["patric_top_disease"])]
-        ax1.set_yticks(range(len(cf))); ax1.set_yticklabels(labels, fontsize=7)
+        ax1.set_yticks(range(len(cf))); ax1.set_yticklabels(labels, fontsize=10.5)
         ax1.axvline(0, c="k", lw=0.6)
     ax1.set_xlabel("DESeq2 log2 fold change (autism − control)")
     ax1.set_title(f"PATRIC disease-confirmed pathogens among DESeq2 hits (n={n_conf})\n"
-                  "[top disease]; red ↑autism, blue ↑control; size ∝ disease records", fontsize=9)
+                  "[top disease]; red ↑autism, blue ↑control; size ∝ disease records", fontsize=13.5)
 
     # Panel B: validation outcome of the offline flags
     order = ["PATRIC disease-confirmed", "in PATRIC, no disease record",
@@ -151,13 +151,13 @@ def main():
     counts = flagged["patric_status"].value_counts().reindex(order).fillna(0)
     bar_c = ["#1a9850", "#a6d96a", "#fdae61", "#B0B0B0"]
     ax2.barh(range(len(order))[::-1], counts.values, color=bar_c)
-    ax2.set_yticks(range(len(order))[::-1]); ax2.set_yticklabels(order, fontsize=8)
+    ax2.set_yticks(range(len(order))[::-1]); ax2.set_yticklabels(order, fontsize=12)
     for i, v in zip(range(len(order))[::-1], counts.values):
-        ax2.text(v + 0.3, i, str(int(v)), va="center", fontsize=8)
+        ax2.text(v + 0.3, i, str(int(v)), va="center", fontsize=12)
     ax2.set_xlabel("offline-flagged significant taxa")
     ax2.set_title(f"Validation of offline genus-level flags\n({n_flag_conf}/{n_flag} confirmed by PATRIC)",
-                  fontsize=9)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "pathogen_validation.png"), dpi=150); plt.close(fig)
+                  fontsize=13.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "pathogen_validation.png"), dpi=300); plt.close(fig)
     log.info("pathogen validation complete -> %s", os.path.relpath(OUT, C.ROOT))
 
 

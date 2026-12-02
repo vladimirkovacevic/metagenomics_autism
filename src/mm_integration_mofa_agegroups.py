@@ -91,14 +91,14 @@ def main():
                        s=26, alpha=0.75, c=PALETTE[grp], label=grp)
         ax.set_xlabel(f"{best}"); ax.set_ylabel(f"{second}")
         ax.set_title(f"{agl} (n={len(samples)})\nbest factor {best}: group q={qvals[order[0]]:.3f}",
-                     fontsize=9)
+                     fontsize=13.5)
         if ax is axes[0]:
-            ax.legend(fontsize=8)
+            ax.legend(fontsize=12)
         log.info("MOFA %s: n=%d best=%s group p=%.3g q=%.3g var(mg/pw)=%.1f/%.1f", agl, len(samples),
                  best, pvals[order[0]], qvals[order[0]], var.get("metagenomics", np.nan),
                  var.get("pathways", np.nan))
     fig.suptitle("Age-group-specific MOFA2: samples on the two most group-associated factors")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "mofa_agegroup.png"), dpi=140); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "mofa_agegroup.png"), dpi=300); plt.close(fig)
     pd.DataFrame(rows).to_csv(os.path.join(OUT, "mofa_agegroup_assoc.csv"), index=False)
     log.info("age-group MOFA complete -> %s", os.path.relpath(OUT, C.ROOT))
 

@@ -27,6 +27,9 @@ OUT_PDF = os.path.join(C.DATA, "multiomics_report.pdf")
 A4 = (8.27, 11.69)
 
 
+NOTE_SNF = ("FILTER NOTE: this analysis uses the STRICT taxon filter (prevalence >=10%, mean relative abundance >=1e-4; 250 taxa and 441 pathways), not the relaxed 2.5%/1e-5 set of 507 taxa used everywhere else in these reports. SNF builds a sample-by-sample affinity graph, so each extra near-empty taxon adds a mostly-zero dimension to the distance defining that graph. ")
+
+
 def R(*a):
     return os.path.join(C.RESULTS, *a)
 
@@ -38,7 +41,7 @@ def read_csv(path, **kw):
 # --------------------------------------------------------------------------- #
 # Page builders
 # --------------------------------------------------------------------------- #
-def _wrap(text, width=110):
+def _wrap(text, width=88):
     out = []
     for para in text.split("\n"):
         out += textwrap.wrap(para, width) or [""]
@@ -47,13 +50,13 @@ def _wrap(text, width=110):
 
 def text_page(pdf, title, lines):
     fig = plt.figure(figsize=A4)
-    fig.text(0.07, 0.95, title, fontsize=15, fontweight="bold", va="top")
-    fig.text(0.07, 0.89, "\n".join(lines), fontsize=9, va="top", family="monospace")
-    pdf.savefig(fig); plt.close(fig)
+    fig.text(0.07, 0.95, title, fontsize=17, fontweight="bold", va="top")
+    fig.text(0.07, 0.89, "\n".join(lines), fontsize=10, va="top", family="monospace")
+    pdf.savefig(fig, dpi=300); plt.close(fig)
 
 
 def _panel_letter(ax, letter):
-    ax.text(-0.01, 1.02, letter, transform=ax.transAxes, fontsize=14,
+    ax.text(-0.01, 1.02, letter, transform=ax.transAxes, fontsize=18,
             fontweight="bold", va="bottom", ha="right")
 
 
@@ -67,7 +70,22 @@ def figure_page(pdf, title, panels, caption, ncols=2, bottom=0.17, draws=None):
     n = len(panels)
     nrows = math.ceil(n / ncols)
     fig = plt.figure(figsize=A4)
-    fig.text(0.05, 0.975, title, fontsize=13, fontweight="bold", va="top")
+    fig.text(0.05, 0.975, title, fontsize=16, fontweight="bold", va="top")
+
+    # Auto-fit the caption. At the larger type a long caption no longer fits in a
+    # hand-tuned margin, so compute the space it actually needs and push the
+    # panels up rather than letting text run off the page.
+    cap_fs = 10.0
+    cap_lines = _wrap(caption)
+    line_h = (cap_fs + 2.6) / 72.0 / A4[1]          # line height as a figure fraction
+    needed = len(cap_lines) * line_h + 0.025        # + bottom padding
+    while needed > 0.62 and cap_fs > 7.0:           # pathological caption: shrink a little
+        cap_fs -= 0.5
+        cap_lines = _wrap(caption, width=int(88 * 10.0 / cap_fs))
+        line_h = (cap_fs + 2.6) / 72.0 / A4[1]
+        needed = len(cap_lines) * line_h + 0.025
+    bottom = max(bottom, needed)
+
     gs = fig.add_gridspec(nrows, ncols, left=0.05, right=0.97, top=0.93,
                           bottom=bottom, hspace=0.18, wspace=0.08)
     for i, (png, letter) in enumerate(panels):
@@ -80,11 +98,11 @@ def figure_page(pdf, title, panels, caption, ncols=2, bottom=0.17, draws=None):
                 ax.imshow(plt.imread(png))
             else:
                 ax.text(0.5, 0.5, f"[missing: {os.path.basename(png or letter)}]",
-                        ha="center", va="center", fontsize=8, color="grey")
+                        ha="center", va="center", fontsize=10, color="grey")
         _panel_letter(ax, letter)
-    fig.text(0.05, bottom - 0.02, "\n".join(_wrap(caption)), fontsize=8,
+    fig.text(0.05, bottom - 0.022, "\n".join(cap_lines), fontsize=cap_fs,
              va="top", ha="left")
-    pdf.savefig(fig); plt.close(fig)
+    pdf.savefig(fig, dpi=300); plt.close(fig)
 
 
 # --------------------------------------------------------------------------- #
@@ -338,7 +356,8 @@ def main():
             "clustering of both — shows whether the multi-omics signature co-clusters with group."))
 
         # ---------- Figure 10 — SNF / concordance / within-autism / diff network ---------- #
-        snf_cap = ("(a) SNF-fused sample similarity (diagonal masked) with spectral clusters. ")
+        snf_cap = (NOTE_SNF +
+           "(a) SNF-fused sample similarity (diagonal masked) with spectral clusters. ")
         if snfstats is not None and snf_clust is not None:
             sv = snfstats.iloc[:, 0]
             ctab = pd.crosstab(snf_clust["cluster"], snf_clust["group"])
@@ -369,11 +388,12 @@ def main():
             "(sPLS) and ASD symptom scores (SSDS/SDQ/GIRBI)." + net_cap))
 
         # ---------- Figure 13 — ASD-only SNF ---------- #
-        asd_cap = ("SNF repeated on the autism subset alone (controls excluded), so the clusters "
+        asd_cap = (NOTE_SNF +
+           "SNF repeated on the autism subset alone (controls excluded), so the clusters "
                    "describe heterogeneity *within* ASD rather than case-control difference. ")
         if asdstats is not None:
             av = asdstats.iloc[:, 0]
-            asd_cap = (f"SNF repeated on the autism subset alone (n={int(av.get('n_asd',0))}, controls "
+            asd_cap = (NOTE_SNF + f"SNF repeated on the autism subset alone (n={int(av.get('n_asd',0))}, controls "
                        f"excluded), so the clusters describe heterogeneity *within* ASD rather than "
                        f"case-control difference. Spectral clustering splits "
                        f"{int(av.get('n_cluster0',0))}/{int(av.get('n_cluster1',0))} samples. ")
@@ -396,7 +416,8 @@ def main():
         ], ncols=2, caption=asd_cap)
 
         # ---------- Figure 14 — ASD clusters vs clinical features ---------- #
-        clin_cap = ("The two ASD microbiome subtypes of Figure 13 tested against every "
+        clin_cap = (NOTE_SNF +
+           "The two ASD microbiome subtypes of Figure 7 tested against every "
                     "analysis-ready clinical variable - perinatal history, comorbidity, "
                     "medication, breastfeeding, parental age, ADI-R subscales, GI complaints and "
                     "the GIRBI factors - under a single BH-FDR family (Mann-Whitney for "
@@ -431,7 +452,8 @@ def main():
         ], ncols=2, caption=clin_cap)
 
         # ---------- Figure 14 — eigengap / optimal cluster number ---------- #
-        eig_cap = ("Data-driven choice of the number of SNF clusters. Figures 12-13 fix k=2 as a "
+        eig_cap = (NOTE_SNF +
+           "Data-driven choice of the number of SNF clusters. Figures 12-13 fix k=2 as a "
                    "default; here k is selected from the spectrum of the symmetric normalised "
                    "Laplacian of each fused network (eigengap heuristic: the k maximising "
                    "lambda_(k+1)-lambda_k over k=2..10), and the clustering is then redone at that k. ")
@@ -461,9 +483,10 @@ def main():
         ], ncols=2, caption=eig_cap)
 
         # ---------- Figure 16 — ASD-only SNF at the eigenvalue elbow k=5 ---------- #
-        k5_cap = ("The eigengap bars in Figure 15b favour k=2, but the eigenvalue curve itself "
+        k5_cap = (NOTE_SNF +
+           "The eigengap bars in Figure 9b favour k=2, but the eigenvalue curve itself "
                   "keeps rising by ~0.08-0.11 per step until k=5 and then flattens to ~0.02, so "
-                  "k=5 is the elbow reading of the same spectrum. The Figure 13-14 analysis is "
+                  "k=5 is the elbow reading of the same spectrum. The Figure 7-8 analysis is "
                   "repeated at k=5. ")
         if k5stats is not None:
             kv = k5stats.iloc[:, 0]
@@ -472,7 +495,7 @@ def main():
                        f"(p={float(kv.get('age_p', float('nan'))):.3f}) and sex "
                        f"(p={float(kv.get('sex_p', float('nan'))):.3f}). "
                        f"(a) Fused similarity, samples ordered by cluster. (b) The same PCoA "
-                       f"embedding as Figure 13b, now coloured by the five clusters. "
+                       f"embedding as Figure 7b, now coloured by the five clusters. "
                        f"(c) Symptom scores remain null: {int(float(kv.get('n_scores_sig',0)))} of "
                        f"{int(float(kv.get('n_scores_tested',0)))} pass FDR, as at k=2. "
                        f"(d) Per-cluster mean CLR of the 25 most discriminating features "

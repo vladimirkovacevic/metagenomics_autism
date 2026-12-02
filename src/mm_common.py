@@ -25,12 +25,15 @@ def set_style():
     """Apply a clean Nature-journal-like matplotlib style."""
     import matplotlib as mpl
     mpl.rcParams.update({
-        "figure.dpi": 150, "savefig.dpi": 200, "savefig.bbox": "tight",
-        "font.size": 9, "font.family": "sans-serif",
-        "axes.titlesize": 10, "axes.titleweight": "bold", "axes.labelsize": 9,
-        "axes.spines.top": False, "axes.spines.right": False, "axes.linewidth": 0.8,
-        "xtick.labelsize": 8, "ytick.labelsize": 8,
-        "legend.frameon": False, "legend.fontsize": 8,
+        # 300 dpi and larger type throughout: these PNGs are embedded as rasters
+        # in the PDF reports, so the figure dpi IS the print quality of the report.
+        "figure.dpi": 300, "savefig.dpi": 300, "savefig.bbox": "tight",
+        "font.size": 13, "font.family": "sans-serif",
+        "axes.titlesize": 14, "axes.titleweight": "bold", "axes.labelsize": 13,
+        "axes.spines.top": False, "axes.spines.right": False, "axes.linewidth": 1.0,
+        "xtick.labelsize": 12, "ytick.labelsize": 12,
+        "legend.frameon": False, "legend.fontsize": 11,
+        "figure.titlesize": 15,
     })
 
 

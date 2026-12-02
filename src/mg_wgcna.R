@@ -63,7 +63,7 @@ run_wgcna <- function(datExpr, traits, tag, title) {
                        mean_connectivity = sft$fitIndices$mean.k.),
             file.path(OUT, sprintf("%s_softthreshold.csv", tag)), row.names = FALSE)
 
-  png(file.path(OUT, sprintf("%s_softthreshold.png", tag)), width = 1500, height = 650, res = 160)
+  png(file.path(OUT, sprintf("%s_softthreshold.png", tag)), width = 1.875*(1500), height = 1.875*(650), res = 300)
   par(mfrow = c(1, 2), mar = c(4.2, 4.2, 3, 1))
   plot(sft$fitIndices$Power, r2, type = "n", xlab = "soft-threshold power",
        ylab = expression(paste("scale-free topology fit  ", R^2)),
@@ -92,7 +92,7 @@ run_wgcna <- function(datExpr, traits, tag, title) {
   log("[%s] beta=%d -> %d modules (+grey), sizes: %s", tag, beta, nmod,
       paste(sprintf("%s=%d", names(table(modColors)), table(modColors)), collapse = ", "))
 
-  png(file.path(OUT, sprintf("%s_dendrogram.png", tag)), width = 1600, height = 900, res = 160)
+  png(file.path(OUT, sprintf("%s_dendrogram.png", tag)), width = 1.875*(1600), height = 1.875*(900), res = 300)
   plotDendroAndColors(taxaTree, cbind(dynColors, modColors),
                       c("dynamic", sprintf("merged (%d)", nmod)),
                       dendroLabels = FALSE, hang = 0.03, addGuide = TRUE, guideHang = 0.05,
@@ -122,14 +122,14 @@ run_wgcna <- function(datExpr, traits, tag, title) {
   Q <- if (flip) t(mtq) else mtq
   txt <- paste0(signif(M, 2), "\n(", signif(P, 1), ")")
   dim(txt) <- dim(M)
-  ww <- max(1150, 175 * ncol(M) + 620)
-  hh <- max(820, (if (flip) 62 else 95) * nrow(M) + 400)
-  png(file.path(OUT, sprintf("%s_module_trait.png", tag)), width = ww, height = hh, res = 160)
+  ww <- max(1300, 205 * ncol(M) + 700)
+  hh <- max(900, (if (flip) 82 else 115) * nrow(M) + 440)
+  png(file.path(OUT, sprintf("%s_module_trait.png", tag)), width = 1.875*(ww), height = 1.875*(hh), res = 300)
   par(mar = c(if (flip) 7 else 11, 13, 3.4, 1.2))
   labeledHeatmap(Matrix = M, xLabels = colnames(M), yLabels = rownames(M),
                  ySymbols = rownames(M), colorLabels = FALSE, colors = blueWhiteRed(50),
                  textMatrix = txt, setStdMargins = FALSE,
-                 cex.text = if (flip) 0.40 else 0.52, cex.lab = if (flip) 0.50 else 0.62,
+                 cex.text = if (flip) 0.70 else 0.88, cex.lab = if (flip) 0.82 else 1.0,
                  zlim = c(-1, 1),
                  main = sprintf("%s: module eigentaxa vs traits\nr (p); BH-FDR min q = %.3g",
                                 title, min(mtq)))
@@ -138,7 +138,7 @@ run_wgcna <- function(datExpr, traits, tag, title) {
   # ---- strongest module-trait pair: eigentaxon by trait ---- #
   best <- which(mtp == min(mtp), arr.ind = TRUE)[1, ]
   bmod <- rownames(mtc)[best[1]]; btrait <- colnames(traits)[best[2]]
-  png(file.path(OUT, sprintf("%s_top_module.png", tag)), width = 1450, height = 700, res = 160)
+  png(file.path(OUT, sprintf("%s_top_module.png", tag)), width = 1.875*(1450), height = 1.875*(700), res = 300)
   par(mfrow = c(1, 2), mar = c(4.5, 4.5, 3.2, 1))
   tv <- traits[, btrait]
   if (length(unique(na.omit(tv))) <= 3) {
@@ -146,7 +146,7 @@ run_wgcna <- function(datExpr, traits, tag, title) {
             ylab = sprintf("%s eigentaxon", bmod),
             main = sprintf("%s vs %s\nr=%.2f, p=%.2g", bmod, btrait,
                            mtc[best[1], best[2]], mtp[best[1], best[2]]))
-    points(jitter(as.numeric(factor(tv)), 0.6), MEs[, bmod], pch = 16, cex = 0.6, col = "grey25")
+    points(jitter(as.numeric(factor(tv)), 0.6), MEs[, bmod], pch = 16, cex = 0.87, col = "grey25")
   } else {
     plot(tv, MEs[, bmod], pch = 16, col = "#3287be", xlab = btrait,
          ylab = sprintf("%s eigentaxon", bmod),

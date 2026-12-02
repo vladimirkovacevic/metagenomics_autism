@@ -80,11 +80,11 @@ write.csv(data.frame(n_taxa = nrow(out), n_sig = nrow(sig), n_struct_zero = nz),
           file.path(OUT, "ancombc2_summary.csv"), row.names = FALSE)
 
 # ---- volcano ---- #
-png(file.path(OUT, "ancombc2_volcano.png"), width = 1200, height = 1000, res = 170)
+png(file.path(OUT, "ancombc2_volcano.png"), width = 1.765*(1200), height = 1.765*(1000), res = 300)
 par(mar = c(4.2, 4.2, 3, 1))
 vcol <- ifelse(is.na(out$qval) | out$qval >= 0.05, "#B0B0B0",
                ifelse(out$lfc > 0, "#d7191c", "#2c7bb6"))
-plot(out$lfc, -log10(out$pval), pch = 16, cex = 0.7, col = vcol,
+plot(out$lfc, -log10(out$pval), pch = 16, cex = 1.01, col = vcol,
      xlab = "ANCOM-BC2 log fold change (autism vs control)", ylab = expression(-log[10](p)),
      main = sprintf("ANCOM-BC2 volcano (%d taxa, %d at q<0.05)", nrow(out), nrow(sig)))
 abline(v = 0, col = "grey70", lwd = 0.6)
@@ -92,14 +92,14 @@ if (nrow(sig)) abline(h = -log10(max(sig$pval, na.rm = TRUE)), lty = 2, col = "g
 dev.off()
 
 # ---- top taxa ---- #
-png(file.path(OUT, "ancombc2_top.png"), width = 1300, height = 1000, res = 170)
+png(file.path(OUT, "ancombc2_top.png"), width = 1.765*(1300), height = 1.765*(1000), res = 300)
 par(mar = c(4.2, 14, 3, 1))
 if (nrow(sig) > 0) {
   tt <- sig[order(abs(sig$lfc), decreasing = TRUE), ]
   tt <- tt[seq_len(min(20, nrow(tt))), ]
   tt <- tt[order(tt$lfc), ]
   barplot(tt$lfc, horiz = TRUE, names.arg = substr(tt$taxon, 1, 34), las = 1,
-          col = ifelse(tt$lfc > 0, "#d7191c", "#2c7bb6"), cex.names = 0.7,
+          col = ifelse(tt$lfc > 0, "#d7191c", "#2c7bb6"), cex.names = 1.01,
           xlab = "ANCOM-BC2 log fold change (autism vs control)",
           main = sprintf("Top ANCOM-BC2 taxa by |LFC| (q<0.05, n=%d)", nrow(sig)))
   abline(v = 0, lwd = 0.6)

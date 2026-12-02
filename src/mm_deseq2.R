@@ -52,10 +52,10 @@ nsig <- sum(res$padj < 0.05, na.rm = TRUE)
 log("DESeq2 complete: %d taxa significant at padj<0.05", nsig)
 
 # volcano
-png(file.path(OUT, "deseq2_volcano.png"), width = 1500, height = 1200, res = 200)
+png(file.path(OUT, "deseq2_volcano.png"), width = 1.5*(1500), height = 1.5*(1200), res = 300)
 sigcol <- ifelse(is.na(res$padj) | res$padj >= 0.05, "#B0B0B0",
                  ifelse(res$log2FoldChange > 0, "#d7191c", "#2c7bb6"))
-plot(res$log2FoldChange, -log10(res$padj), pch = 19, cex = 0.6, col = sigcol,
+plot(res$log2FoldChange, -log10(res$padj), pch = 19, cex = 0.87, col = sigcol,
      xlab = "log2 fold change (autism vs control)", ylab = "-log10(padj)",
      main = sprintf("DESeq2 differential taxa (%d sig at padj<0.05)", nsig))
 abline(h = -log10(0.05), lty = 2)

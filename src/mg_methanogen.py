@@ -152,9 +152,9 @@ def main():
     ax.set_xticks(xs); ax.set_xticklabels(["all"] + [str(a) for a in ags])
     ax.set_ylabel(f"% carrying {GENUS}"); ax.set_xlabel("age group")
     ax.set_title(f"Methanogen carriage by diagnosis\nadjusted OR={or_:.2f} "
-                 f"(95% CI {ci.iloc[0]:.2f}-{ci.iloc[1]:.2f}), p={p_adj:.3f}", fontsize=9)
-    ax.legend(fontsize=8)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "carriage_prevalence.png"), dpi=130)
+                 f"(95% CI {ci.iloc[0]:.2f}-{ci.iloc[1]:.2f}), p={p_adj:.3f}", fontsize=13.5)
+    ax.legend(fontsize=12)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "carriage_prevalence.png"), dpi=300)
     plt.close(fig)
 
     # (b) ordination coloured by carriage
@@ -162,9 +162,9 @@ def main():
     for lab, m, col in [("carrier", carr.values, "#d7191c"), ("non-carrier", ~carr.values, "#B0B0B0")]:
         ax.scatter(coords[m, 0], coords[m, 1], s=26, alpha=0.8, c=col, label=lab)
     ax.set_xlabel(f"PC1 ({expl[0]:.1f}%)"); ax.set_ylabel(f"PC2 ({expl[1]:.1f}%)")
-    ax.set_title(f"Aitchison PCoA by carriage\ncarriage vs PC1 p={pc1_p:.2g}", fontsize=10)
-    ax.legend(fontsize=8)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "carriage_ordination.png"), dpi=130)
+    ax.set_title(f"Aitchison PCoA by carriage\ncarriage vs PC1 p={pc1_p:.2g}", fontsize=15)
+    ax.legend(fontsize=12)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "carriage_ordination.png"), dpi=300)
     plt.close(fig)
 
     # (c) taxa tracking carriage
@@ -173,12 +173,12 @@ def main():
     ax.barh(range(len(top)), top["coef_carriage"],
             color=[C.SIG_UP if v > 0 else C.SIG_DOWN for v in top["coef_carriage"]])
     ax.set_yticks(range(len(top)))
-    ax.set_yticklabels([t[:40] for t in top.index], fontsize=6)
+    ax.set_yticklabels([t[:40] for t in top.index], fontsize=9)
     ax.axvline(0, lw=0.8, color="black")
     ax.set_xlabel("CLR coefficient (carrier - non-carrier, adj. group/age/sex/depth)")
     ax.set_title(f"Taxa tracking methanogen carriage\n{n_carr_taxa} of {len(ca)} at q<0.05",
-                 fontsize=9)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "carriage_taxa.png"), dpi=130); plt.close(fig)
+                 fontsize=13.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "carriage_taxa.png"), dpi=300); plt.close(fig)
 
     # (d) group x carriage interaction
     topi = ia.head(15).iloc[::-1]
@@ -186,12 +186,12 @@ def main():
     ax.barh(range(len(topi)), -np.log10(topi["p"]),
             color=[C.SIG_UP if q < 0.05 else C.CAT_PALETTE[0] for q in topi["q"]])
     ax.set_yticks(range(len(topi)))
-    ax.set_yticklabels([t[:40] for t in topi.index], fontsize=6)
+    ax.set_yticklabels([t[:40] for t in topi.index], fontsize=9)
     ax.axvline(-np.log10(0.05), ls="--", lw=0.8, color="grey")
     ax.set_xlabel("$-\\log_{10}p$ (group x carriage interaction)")
     ax.set_title(f"Does the ASD effect differ by carriage?\n{n_inter} of {len(ia)} taxa at "
-                 f"q<0.05 (red)", fontsize=9)
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "carriage_interaction.png"), dpi=130)
+                 f"q<0.05 (red)", fontsize=13.5)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "carriage_interaction.png"), dpi=300)
     plt.close(fig)
 
     log.info("methanogen carriage analysis complete -> %s", os.path.relpath(OUT, C.ROOT))

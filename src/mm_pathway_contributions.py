@@ -34,6 +34,15 @@ def species_of(feat):
 
 
 def main():
+    # The per-sample HUMAnN tables live inside data/metabolomics_raw_data/archive.zip
+    # and must be extracted before this step can run. Without them the matrix is
+    # empty and downstream transforms fail with an opaque numpy error, so skip
+    # loudly instead.
+    if not (os.path.isdir(MB_DIR) and
+            any(f.endswith("_pathabundance.tsv") for f in os.listdir(MB_DIR))):
+        log.warning("NO INPUT FILES in %s -- extract archive.zip (198 per-sample "
+                    "HUMAnN tables) to run this step; skipping", MB_DIR)
+        return
     cov = pd.read_csv(os.path.join(C.PRE, "covariates.tsv"), sep="\t", index_col=0)
     group = cov["group"].astype(str)
     # top differential pathways by |effect| from the existing pathway analysis
@@ -80,16 +89,16 @@ def main():
         y = np.arange(len(top_sp)); h = 0.4
         ax.barh(y + h/2, means["autism"].values, height=h, color=C.GROUP_COLORS["autism"], label="autism")
         ax.barh(y - h/2, means["control"].values, height=h, color=C.GROUP_COLORS["control"], label="control")
-        ax.set_yticks(y); ax.set_yticklabels([sp[:26] for sp in top_sp], fontsize=6)
-        ax.set_title(p[:40], fontsize=8)
-        ax.set_xlabel("mean stratified abundance", fontsize=7)
+        ax.set_yticks(y); ax.set_yticklabels([sp[:26] for sp in top_sp], fontsize=9)
+        ax.set_title(p[:40], fontsize=12)
+        ax.set_xlabel("mean stratified abundance", fontsize=10.5)
         for sp in top_sp:
             rows_csv.append({"pathway": p, "species": sp,
                              "autism_mean": means["autism"][sp], "control_mean": means["control"][sp]})
-    axes.ravel()[0].legend(fontsize=7)
+    axes.ravel()[0].legend(fontsize=10.5)
     fig.suptitle("Species contributions to top differential pathways (HUMAnN stratification)",
                  fontweight="bold")
-    fig.tight_layout(); fig.savefig(os.path.join(OUT, "pathway_species_contrib.png"), dpi=150); plt.close(fig)
+    fig.tight_layout(); fig.savefig(os.path.join(OUT, "pathway_species_contrib.png"), dpi=300); plt.close(fig)
     pd.DataFrame(rows_csv).to_csv(os.path.join(OUT, "pathway_species_contrib.csv"), index=False)
     log.info("pathway contribution analysis complete -> %s", os.path.relpath(OUT, C.ROOT))
 

@@ -23,8 +23,19 @@ import mm_common as C
 
 log = C.get_logger("preprocess")
 
-PREVALENCE = 0.10        # keep features present in >=10% of samples
-MIN_MEAN_ABUND = 1e-4    # metagenomics mean relative-abundance floor
+# Relaxed 2026-12: the original 10% / 1e-4 floors left only 250 of 3205 taxa,
+# discarding most of the rarer community; 5% / 1e-5 gave 496 and RAISED the
+# three-method consensus from 3 taxa to 18, so the strict filter had been
+# removing real signal. Prevalence then lowered again to 2.5% (>=5 of 198
+# samples), giving 507.
+# NOTE: at 2.5% the prevalence floor is no longer the binding constraint --
+# MIN_MEAN_ABUND is. Holding prevalence at 2.5% and lowering the abundance
+# floor gives 860 taxa at 1e-6 and 1036 with no floor. Lower MIN_MEAN_ABUND,
+# not PREVALENCE, to widen the set further.
+PREVALENCE = 0.025       # keep features present in >=2.5% of samples (>=5 of 198)
+SNF_PREVALENCE = 0.10    # SNF only: the original strict floors (see mm_preprocess docstring)
+SNF_MIN_MEAN_ABUND = 1e-4
+MIN_MEAN_ABUND = 1e-5    # metagenomics mean relative-abundance floor
 AGE_FLAG_SAMPLES = ["K19", "K23"]  # birth-year vs Uzrast inconsistency (PLAN_MM.md §0)
 
 
@@ -90,6 +101,21 @@ def main():
     mg_filt.to_csv(os.path.join(C.PRE, "metagenomics_filt.tsv"), sep="\t")
     mg_clr.to_csv(os.path.join(C.PRE, "metagenomics_clr.tsv"), sep="\t")
 
+    # ----- SNF-only matrices at the ORIGINAL strict filter ----------------- #
+    # Similarity Network Fusion is kept on prevalence>=10% / mean>=1e-4 while
+    # every other analysis uses the relaxed floors above. SNF builds a
+    # sample-by-sample affinity graph, so each extra near-empty taxon adds a
+    # mostly-zero dimension to the distance that defines that graph; the strict
+    # set keeps the fused network comparable with the SNF results reported
+    # earlier. Figures built on these matrices say so in their captions.
+    mg_snf = filter_compositional(mg, SNF_PREVALENCE, SNF_MIN_MEAN_ABUND)
+    mg_snf = mg_snf.div(mg_snf.sum(axis=1), axis=0)
+    C.clr_transform(mg_snf).to_csv(os.path.join(C.PRE, "metagenomics_clr_snf.tsv"), sep="\t")
+    mg_snf.to_csv(os.path.join(C.PRE, "metagenomics_filt_snf.tsv"), sep="\t")
+    log.info("SNF-only matrix: %d taxa at prevalence>=%.1f%% & mean>=%.0e (vs %d for "
+             "everything else)", mg_snf.shape[1], SNF_PREVALENCE * 100,
+             SNF_MIN_MEAN_ABUND, mg_filt.shape[1])
+
     # ----- metabolomics (functional pathways) ----------------------------- #
     drop = [c for c in mb.columns if c in ("UNMAPPED", "UNINTEGRATED")]
     mb2 = mb.drop(columns=drop)
@@ -107,6 +133,18 @@ def main():
     mb_clr = C.clr_transform(mb_filt)
     mb_filt.to_csv(os.path.join(C.PRE, "metabolomics_filt.tsv"), sep="\t")
     mb_clr.to_csv(os.path.join(C.PRE, "metabolomics_clr.tsv"), sep="\t")
+
+    # SNF-only pathway block, at the same strict prevalence as its taxon block
+    # (see the metagenomics section above): SNF fuses the two, so both sides
+    # must come from the same filtering regime.
+    mb_snf = filter_compositional(mb_tss, SNF_PREVALENCE, None)
+    mb_snf = mb_snf.div(mb_snf.sum(axis=1), axis=0)
+    pretty_snf = {c: C.pretty_pathway(c) for c in mb_snf.columns}
+    if len(set(pretty_snf.values())) == len(pretty_snf):
+        mb_snf = mb_snf.rename(columns=pretty_snf)
+    C.clr_transform(mb_snf).to_csv(os.path.join(C.PRE, "metabolomics_clr_snf.tsv"), sep="\t")
+    log.info("SNF-only pathway matrix: %d pathways at prevalence>=%.0f%% (vs %d elsewhere)",
+             mb_snf.shape[1], SNF_PREVALENCE * 100, mb_filt.shape[1])
 
     # ----- clinical ------------------------------------------------------- #
     continuous, categorical, dropped = C.classify_clinical_columns(cl)

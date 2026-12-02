@@ -82,13 +82,13 @@ def main():
                 edgecolor=edge, linewidth=list(lw))
         labels = [f"{'★ ' if p else ''}{t[:40]}"
                   for t, p in zip(sig["taxon"], sig["is_pathogen"])]
-        ax.set_yticks(range(len(sig))); ax.set_yticklabels(labels, fontsize=7)
+        ax.set_yticks(range(len(sig))); ax.set_yticklabels(labels, fontsize=10.5)
         ax.axvline(0, c="k", lw=0.6)
         ax.set_xlabel("DESeq2 log2 fold change (autism vs control)")
         ax.set_title(f"DESeq2 differential taxa: top {len(sig)} of {len(sig_all)} sig "
                      f"(★ = known pathogen, {n_path} total)")
         fig.tight_layout()
-        fig.savefig(os.path.join(OUT, "deseq2_pathogens.png"), dpi=160)
+        fig.savefig(os.path.join(OUT, "deseq2_pathogens.png"), dpi=300)
         plt.close(fig)
     log.info("pathogen annotation complete -> %s", os.path.relpath(OUT, C.ROOT))
 

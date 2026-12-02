@@ -61,44 +61,44 @@ log("concordance: MaAsLin2=%d; ∩CLR-LM=%d; ∩DESeq2=%d; all three=%d",
     conc$n[1], conc$n[2], conc$n[3], conc$n[4])
 
 # figure: (a) MaAsLin2 significant-taxa coefficients; (b) method concordance
-png(file.path(OUT, "maaslin2_fig.png"), width = 2000, height = 1000, res = 170)
+png(file.path(OUT, "maaslin2_fig.png"), width = 1.765*(2000), height = 1.765*(1000), res = 300)
 par(mfrow = c(1, 2), mar = c(4, 14, 3, 1))
 s2 <- sig[order(sig$coef), ]
 if (nrow(s2) > 0) {
   cols <- ifelse(s2$coef > 0, "#d7191c", "#2c7bb6")   # + = autism, - = control
   barplot(s2$coef, horiz = TRUE, names.arg = substr(s2$feature, 1, 34), las = 1,
-          col = cols, cex.names = 0.7, xlab = "MaAsLin2 coefficient (autism vs control)",
+          col = cols, cex.names = 1.01, xlab = "MaAsLin2 coefficient (autism vs control)",
           main = sprintf("MaAsLin2 significant taxa (n=%d, q<0.05)", nrow(s2)))
   abline(v = 0, lwd = 0.6)
 }
 par(mar = c(8, 4, 3, 1))
-barplot(conc$n, names.arg = conc$method, las = 2, col = "#3287be", cex.names = 0.7,
+barplot(conc$n, names.arg = conc$method, las = 2, col = "#3287be", cex.names = 1.01,
         ylab = "n taxa", main = "Method concordance (significant taxa)")
 dev.off()
 log("wrote maaslin2_fig.png")
 
 # separate volcano + top-taxa panels, so Figure 3 of the metagenomics report can
 # show all three differential methods side by side in the same two-panel form.
-png(file.path(OUT, "maaslin2_volcano.png"), width = 1200, height = 1000, res = 170)
+png(file.path(OUT, "maaslin2_volcano.png"), width = 1.765*(1200), height = 1.765*(1000), res = 300)
 par(mar = c(4.2, 4.2, 3, 1))
 gp <- grp[!is.na(grp$pval) & !is.na(grp$coef), ]
 vcol <- ifelse(is.na(gp$qval) | gp$qval >= 0.05, "#B0B0B0",
                ifelse(gp$coef > 0, "#d7191c", "#2c7bb6"))
-plot(gp$coef, -log10(gp$pval), pch = 16, cex = 0.7, col = vcol,
+plot(gp$coef, -log10(gp$pval), pch = 16, cex = 1.01, col = vcol,
      xlab = "MaAsLin2 coefficient (autism vs control)", ylab = expression(-log[10](p)),
      main = sprintf("MaAsLin2 volcano (%d taxa, %d at q<0.05)", nrow(gp), nrow(sig)))
 abline(v = 0, col = "grey70", lwd = 0.6)
 if (nrow(sig) > 0) abline(h = -log10(max(sig$pval, na.rm = TRUE)), lty = 2, col = "grey50")
 dev.off()
 
-png(file.path(OUT, "maaslin2_top.png"), width = 1300, height = 1000, res = 170)
+png(file.path(OUT, "maaslin2_top.png"), width = 1.765*(1300), height = 1.765*(1000), res = 300)
 par(mar = c(4.2, 14, 3, 1))
 if (nrow(sig) > 0) {
   tt <- sig[order(abs(sig$coef), decreasing = TRUE), ]
   tt <- tt[seq_len(min(20, nrow(tt))), ]
   tt <- tt[order(tt$coef), ]
   barplot(tt$coef, horiz = TRUE, names.arg = substr(tt$feature, 1, 34), las = 1,
-          col = ifelse(tt$coef > 0, "#d7191c", "#2c7bb6"), cex.names = 0.7,
+          col = ifelse(tt$coef > 0, "#d7191c", "#2c7bb6"), cex.names = 1.01,
           xlab = "MaAsLin2 coefficient (autism vs control)",
           main = sprintf("Top MaAsLin2 taxa by |coef| (q<0.05, n=%d)", nrow(sig)))
   abline(v = 0, lwd = 0.6)
