@@ -29,7 +29,10 @@ logf <- file.path(ROOT, "results", "logs", "wgcna.log"); cat("", file = logf)
 log <- function(...) { m <- sprintf(...); ts <- format(Sys.time(), "%H:%M:%S")
   cat(ts, "| wgcna |", m, "\n"); cat(ts, "| wgcna |", m, "\n", file = logf, append = TRUE) }
 
-clr <- as.matrix(read.delim(file.path(PRE, "metagenomics_clr.tsv"),
+# Strict taxon filter (prevalence >=10%, mean rel. abund. >=1e-4), the same set
+# SNF uses: co-abundance correlations between taxa that are zero in >90% of
+# samples are dominated by the shared zeros, not by co-variation.
+clr <- as.matrix(read.delim(file.path(PRE, "metagenomics_clr_snf.tsv"),
                             row.names = 1, check.names = FALSE))      # samples x taxa
 cov <- read.delim(file.path(PRE, "covariates.tsv"), row.names = 1, check.names = FALSE)
 cov <- cov[rownames(clr), ]
@@ -109,8 +112,6 @@ run_wgcna <- function(datExpr, traits, tag, title) {
   write.csv(mtc, file.path(OUT, sprintf("%s_module_trait_cor.csv", tag)))
   write.csv(mtp, file.path(OUT, sprintf("%s_module_trait_p.csv", tag)))
   write.csv(mtq, file.path(OUT, sprintf("%s_module_trait_q.csv", tag)))
-  write.csv(data.frame(taxon = colnames(datExpr), module = modColors),
-            file.path(OUT, sprintf("%s_modules.csv", tag)), row.names = FALSE)
   write.csv(MEs, file.path(OUT, sprintf("%s_eigentaxa.csv", tag)))
 
   # With many traits a modules-by-traits heatmap becomes extremely wide and is
@@ -167,6 +168,10 @@ run_wgcna <- function(datExpr, traits, tag, title) {
 
   # hub taxa (highest kME) per module, for the report table
   kME <- signedKME(datExpr, MEs, outputColumnName = "kME")
+  # each taxon's membership (kME) in its OWN module, so module lists can be ranked
+  own <- kME[cbind(seq_along(modColors), match(paste0("kME", modColors), colnames(kME)))]
+  write.csv(data.frame(taxon = colnames(datExpr), module = modColors, kME = round(own, 3)),
+            file.path(OUT, sprintf("%s_modules.csv", tag)), row.names = FALSE)
   hubs <- do.call(rbind, lapply(setdiff(unique(modColors), "grey"), function(m) {
     idx <- which(modColors == m)
     k <- kME[idx, paste0("kME", m)]

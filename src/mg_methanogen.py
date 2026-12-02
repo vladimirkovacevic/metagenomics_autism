@@ -153,7 +153,7 @@ def main():
     ax.set_ylabel(f"% carrying {GENUS}"); ax.set_xlabel("age group")
     ax.set_title(f"Methanogen carriage by diagnosis\nadjusted OR={or_:.2f} "
                  f"(95% CI {ci.iloc[0]:.2f}-{ci.iloc[1]:.2f}), p={p_adj:.3f}", fontsize=13.5)
-    ax.legend(fontsize=12)
+    ax.legend(fontsize=12, loc="upper left", bbox_to_anchor=(1.0, 1.0))  # clear of the bars
     fig.tight_layout(); fig.savefig(os.path.join(OUT, "carriage_prevalence.png"), dpi=300)
     plt.close(fig)
 

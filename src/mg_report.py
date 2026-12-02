@@ -488,7 +488,10 @@ def main():
         _module_taxa_page("asd", "ASD only", 3)
 
         # ---------------- spectral clustering of WGCNA factors ---------------- #
-        wc_cap = ("Spectral clustering of the ASD samples in WGCNA module-eigentaxa space. "
+        wc_cap = ("FILTER NOTE: the modules clustered here come from the WGCNA run on the "
+                  "STRICT taxon set (prevalence >=10%, mean relative abundance >=1e-4), while "
+                  "the taxon panel (e) is tested on the full relaxed 507-taxon set. "
+                  "Spectral clustering of the ASD samples in WGCNA module-eigentaxa space. "
                   "Each sample's eigentaxa are its coordinates across the co-abundance modules "
                   "of Figure 13, so clustering here groups patients by WHICH co-abundance "
                   "programmes they run rather than by raw taxon abundance (MEgrey excluded: it "

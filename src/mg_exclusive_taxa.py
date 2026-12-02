@@ -145,7 +145,8 @@ def main():
     # bbox keeps the table below the title instead of letting it run under it
     tb = ax.table(cellText=cells,
                   colLabels=["taxon", "exclusive to", "samples", "max rel. abund."],
-                  cellLoc="left", bbox=[0.0, 0.0, 1.0, 0.93])
+                  cellLoc="left", bbox=[0.0, 0.0, 1.0, 0.93],
+                  colWidths=[0.52, 0.16, 0.14, 0.18])   # wide taxon column: no name overflow
     tb.auto_set_font_size(False); tb.set_fontsize(9.5)
     for (r, c), cell in tb.get_celld().items():
         if r == 0:

@@ -185,11 +185,15 @@ def export_wgcna():
                 rows_readme.append((f"{tag}_hub_taxa",
                                     f"highest-kME (most central) taxa per module, {label}"))
         hdr = pd.DataFrame({
-            "sheet": ["# wgcna.xlsx", "# method", "# caution", ""],
+            "sheet": ["# wgcna.xlsx", "# method", "# filter", "# caution", ""],
             "contents": [
                 "Adapted WGCNA co-abundance modules on CLR taxa.",
-                f"Signed-hybrid network, biweight midcorrelation, minimum module size 8, "
-                f"on the {PREV*100:g}% / {MIN_AB:g} filtered taxon set.",
+                f"Signed-hybrid network, biweight midcorrelation, minimum module size 8.",
+                f"FILTER: WGCNA runs on the STRICT taxon set (prevalence >={SNF_PREV*100:g}%, "
+                f"mean relative abundance >={SNF_AB:g}), the same one SNF uses - NOT the "
+                f"relaxed {PREV*100:g}% / {MIN_AB:g} set used for the differential tests in "
+                f"diff_taxa.xlsx. Co-abundance correlations between taxa that are zero in "
+                f">90% of samples are driven by the shared zeros rather than by co-variation.",
                 "Module-trait p-values are per cell; the q sheets carry the BH-FDR "
                 "correction across the whole module x trait grid. Use the q sheets.",
                 ""]})
