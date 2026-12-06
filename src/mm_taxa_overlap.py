@@ -2,7 +2,7 @@
 
 Three-set comparison, all on the SAME filtered taxon set:
   A = CLR linear-model significant taxa (age/sex/depth-adjusted, q<0.05)
-  D = ANCOM-BC2 significant taxa (q<0.05 AND passed_ss, i.e. diff_robust)
+  D = ALDEx2 significant taxa (BH q<0.05 on the Dirichlet-Monte-Carlo CLR model)
   C = DESeq2 significant taxa (padj<0.05)
 
 The comparison against the 19 species of Chen et al. (Cell Rep Med 2025) was
@@ -46,22 +46,19 @@ def main():
     A = da[da["qval"] < 0.05].index.tolist()
     de = pd.read_csv(os.path.join(OUT, "deseq2_results.csv"))
     Cset = de[de["padj"] < 0.05]["taxon"].tolist()
-    mg = pd.read_csv(os.path.join(OUT, "ancombc", "ancombc2_results.csv"))
-    # `robust` = q<0.05 AND passed_ss (ancombc2's pseudocount sensitivity check).
-    # Taxa failing passed_ss are non-significant by the method's own definition.
-    Dcol = "robust" if "robust" in mg.columns else None
-    Dset = (mg[mg[Dcol].astype(bool)] if Dcol else mg[mg["qval"] < 0.05])["taxon"].tolist()
+    mg = pd.read_csv(os.path.join(OUT, "aldex2", "aldex2_results.csv"))
+    Dset = mg[mg["qval"] < 0.05]["taxon"].tolist()
 
     disp = {}
     for x in Cset + A + Dset:
         disp.setdefault(norm(x), C.mark_taxon(x.replace("_", " ")))
     An, Cn, Dn = ({norm(x) for x in A}, {norm(x) for x in Cset}, {norm(x) for x in Dset})
 
-    sets = {f"CLR-LM ({len(An)})": An, f"ANCOM-BC2 ({len(Dn)})": Dn,
+    sets = {f"CLR-LM ({len(An)})": An, f"ALDEx2 ({len(Dn)})": Dn,
             f"DESeq2 ({len(Cn)})": Cn}
     study3 = sorted(An & Cn & Dn)
     clr_anc = sorted(An & Dn)
-    log.info("CLR-LM=%d ANCOM-BC2=%d DESeq2=%d | study3=%d CLR∩ANCOM-BC2=%d",
+    log.info("CLR-LM=%d ALDEx2=%d DESeq2=%d | study3=%d CLR∩ALDEx2=%d",
              len(An), len(Dn), len(Cn), len(study3), len(clr_anc))
 
     # Provenance tallies per method, for the figure footer and the caption.
@@ -72,17 +69,17 @@ def main():
         c = sum(1 for x in names if C.taxon_genus(x) in C.CONTAMINANT_GENERA)
         o = sum(1 for x in names if C.norm_taxon(x) in C.ORAL_SPECIES)
         return c, o
-    tally = {"CLR-LM": _tally(A), "ANCOM-BC2": _tally(Dset), "DESeq2": _tally(Cset)}
+    tally = {"CLR-LM": _tally(A), "ALDEx2": _tally(Dset), "DESeq2": _tally(Cset)}
     for m, (c, o) in tally.items():
         log.info("provenance flags, %s: %d contaminant-genus (*), %d oral (**)", m, c, o)
     pd.DataFrame([{"method": m, "n_sig": n, "n_contaminant_genus": c, "n_oral": o}
                   for m, n, (c, o) in [("CLR-LM", len(A), tally["CLR-LM"]),
-                                       ("ANCOM-BC2", len(Dset), tally["ANCOM-BC2"]),
+                                       ("ALDEx2", len(Dset), tally["ALDEx2"]),
                                        ("DESeq2", len(Cset), tally["DESeq2"])]]).to_csv(
         os.path.join(OUT, "taxa_provenance_flags.csv"), index=False)
     tally_txt = "; ".join(f"{m} {c}/{n}" for m, n, c in
                           [("CLR-LM", len(A), tally["CLR-LM"][0]),
-                           ("ANCOM-BC2", len(Dset), tally["ANCOM-BC2"][0]),
+                           ("ALDEx2", len(Dset), tally["ALDEx2"][0]),
                            ("DESeq2", len(Cset), tally["DESeq2"][0])])
 
     fig = plt.figure(figsize=(13.5, 6.6))
@@ -98,9 +95,9 @@ def main():
         return out
     import textwrap
     rows = []
-    rows += block(f"All 3 methods (CLR∩DESeq2∩ANCOM-BC2, n={len(study3)}):", study3, C.SIG_UP)
+    rows += block(f"All 3 methods (CLR∩DESeq2∩ALDEx2, n={len(study3)}):", study3, C.SIG_UP)
     rows += [("", False, "black")]
-    rows += block(f"CLR-LM ∩ ANCOM-BC2 (the two LMs, n={len(clr_anc)}):", clr_anc, C.CAT_PALETTE[0])
+    rows += block(f"CLR-LM ∩ ALDEx2 (the two CLR models, n={len(clr_anc)}):", clr_anc, C.CAT_PALETTE[0])
     rows += [("", False, "black"), ("PROVENANCE FLAGS", True, "black")]
     for w in textwrap.wrap(
             f"{C.CONTAMINANT_MARK} environmental / extraction-kit genus "
@@ -123,7 +120,7 @@ def main():
                  fontweight="bold" if bold else "normal", color=col,
                  fontstyle="italic" if text.strip().startswith("•") else "normal")
         y -= 0.028
-    pd.DataFrame({"overlap": ["study3(CLR∩DESeq2∩ANCOM-BC2)", "CLR∩ANCOM-BC2"],
+    pd.DataFrame({"overlap": ["study3(CLR∩DESeq2∩ALDEx2)", "CLR∩ALDEx2"],
                   "members": ["; ".join(disp.get(x, x) for x in s)
                               for s in [study3, clr_anc]]}).to_csv(
         os.path.join(OUT, "taxa_overlap.csv"), index=False)

@@ -6,7 +6,7 @@ Produces two files under data/:
     README            what each sheet is, and the filters behind it
     CLR_LM            CLR linear model, every tested taxon
     DESeq2            DESeq2, every tested taxon
-    ANCOM_BC2         ANCOM-BC2, every tested taxon
+    ALDEx2         ALDEx2, every tested taxon
     *_significant     the q<0.05 subset of each of the three
     Union_significant taxa called by at least one method, with each method's verdict
     Overlap_summary   the set intersections drawn in the overlap figure
@@ -60,7 +60,7 @@ def export_diff():
     des = _read("metagenomics", "deseq2_results.csv")
     if des is not None:
         des = des.sort_values("padj")
-    anc = _read("metagenomics", "ancombc", "ancombc2_results.csv")
+    anc = _read("metagenomics", "aldex2", "aldex2_results.csv")
     if anc is not None:
         anc = anc.sort_values("qval")
     ov = _read("metagenomics", "taxa_overlap.csv")
@@ -73,17 +73,13 @@ def export_diff():
 
         n_clr = _sheet(xl, "CLR_LM", clr)
         n_des = _sheet(xl, "DESeq2", des)
-        n_anc = _sheet(xl, "ANCOM_BC2", anc)
+        n_anc = _sheet(xl, "ALDEx2", anc)
         s_clr = _sheet(xl, "CLR_LM_significant",
                        clr[clr["qval"] < 0.05] if clr is not None else None)
         s_des = _sheet(xl, "DESeq2_significant",
                        des[des["padj"] < 0.05] if des is not None else None)
-        # Significance = q<0.05 AND passed_ss (ancombc2's own pseudocount
-        # sensitivity check), written as `robust` by mg_ancombc.R.
-        s_anc = _sheet(xl, "ANCOM_BC2_significant",
-                       anc[anc["robust"].astype(bool)]
-                       if anc is not None and "robust" in anc.columns
-                       else (anc[anc["qval"] < 0.05] if anc is not None else None))
+        s_anc = _sheet(xl, "ALDEx2_significant",
+                       anc[anc["qval"] < 0.05] if anc is not None else None)
         # ---- union: every taxon called by at least one of the three ---- #
         # Joined on the normalised name (mm_common.norm_taxon), the same key the
         # overlap figure uses, because the R outputs can encode species names with
@@ -97,7 +93,7 @@ def export_diff():
         parts = {
             "CLR_LM": (_sig(clr, "qval"), "coef_group", "qval", None),
             "DESeq2": (_sig(des, "padj"), "log2FoldChange", "padj", None),
-            "ANCOM_BC2": (_sig(anc, "qval", flag="robust"), "lfc", "qval", "passed_ss"),
+            "ALDEx2": (_sig(anc, "qval"), "lfc", "qval", None),
         }
         rows, disp = {}, {}
         for meth, (d, eff, qc, extra) in parts.items():
@@ -137,11 +133,10 @@ def export_diff():
         rows_readme += [
             ("CLR_LM", f"CLR linear model ~group+age+sex+log_depth; {n_clr} taxa tested"),
             ("DESeq2", f"DESeq2 negative binomial ~age+sex+group; {n_des} taxa tested"),
-            ("ANCOM_BC2", f"ANCOM-BC2 ~age+sex+group; {n_anc} taxa tested"),
+            ("ALDEx2", f"ALDEx2 ~age+sex+group; {n_anc} taxa tested"),
             ("CLR_LM_significant", f"{s_clr} taxa at q<0.05"),
             ("DESeq2_significant", f"{s_des} taxa at padj<0.05"),
-            ("ANCOM_BC2_significant", f"{s_anc} taxa at q<0.05 AND passed_ss "
-                                       f"(pseudocount-sensitivity robust)"),
+            ("ALDEx2_significant", f"{s_anc} taxa at BH q<0.05"),
             ("Union_significant",
              f"{n_union} taxa called by AT LEAST ONE of the three methods - the union, not the "
              f"intersection. n_methods says how many called it; <METHOD>_sig / _effect / _q give "
@@ -150,7 +145,7 @@ def export_diff():
              f"DISAGREE marks the ones that do not; provenance_flag carries the "
              f"{C.CONTAMINANT_MARK}/{C.ORAL_MARK} marks. Sorted by n_methods then by the smallest "
              f"q. Effect sizes are NOT on one scale: CLR_LM is a CLR coefficient, DESeq2 is "
-             f"log2 fold change and ANCOM_BC2 is its own log fold change, so compare signs "
+             f"log2 fold change and ALDEx2 is its own log fold change, so compare signs "
              f"across methods and magnitudes only within a method."),
         ]
 

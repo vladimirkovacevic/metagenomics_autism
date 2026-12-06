@@ -21,6 +21,8 @@ import pandas as pd
 
 import mm_common as C
 from mm_preprocess import MIN_READS, MIN_READ_PREV
+
+MC_NOTE = "128 Dirichlet Monte-Carlo instances"
 from mm_report import R, read_csv, text_page, figure_page, _wrap
 
 C.set_style()
@@ -46,8 +48,8 @@ def main():
     pv = read_csv(R("metagenomics", "pathogen_validation.csv"))
     ov = read_csv(R("metagenomics", "taxa_overlap.csv"))
     wsum = read_csv(R("metagenomics", "wgcna", "wgcna_summary.csv"))
-    anc = read_csv(R("metagenomics", "ancombc", "ancombc2_results.csv"))
-    ancs = read_csv(R("metagenomics", "ancombc", "ancombc2_summary.csv"))
+    anc = read_csv(R("metagenomics", "aldex2", "aldex2_results.csv"))
+    ancs = read_csv(R("metagenomics", "aldex2", "aldex2_summary.csv"))
     bdisp = read_csv(R("metagenomics", "betadiv", "betadisper.csv"), index_col=0)
     adon = read_csv(R("metagenomics", "betadiv", "adonis2_terms.csv"))
     meth = read_csv(R("metagenomics", "methanogen", "methanogen_stats.csv"), index_col=0)
@@ -67,13 +69,7 @@ def main():
 
     n_clr = _n_sig(da_taxa, "qval")
     n_deseq = _n_sig(deseq, "padj")
-    # ANCOM-BC2 significance = q<0.05 AND passed_ss (its own pseudocount
-    # sensitivity check). mg_ancombc.R writes that conjunction as `robust`.
-    if anc is not None and "robust" in anc.columns:
-        n_anc = int(anc["robust"].astype(str).str.upper().isin(["TRUE", "1"]).sum())
-        n_anc_q05 = _n_sig(anc, "qval")
-    else:
-        n_anc = _n_sig(anc, "qval"); n_anc_q05 = n_anc
+    n_anc = _n_sig(anc, "qval")     # ALDEx2, BH q<0.05
     n_int = _n_sig(inter, "q_interaction")
     n_cad = _n_sig(cad, "qval")
     n_taxa_tested = mgf.shape[1]
@@ -90,7 +86,7 @@ def main():
     # Three-method consensus size, from the Fig. 4 overlap table.
     _ov = read_csv(R("metagenomics", "taxa_overlap.csv"))
     try:
-        _m = _ov.set_index("overlap").loc["study3(CLR∩DESeq2∩ANCOM-BC2)", "members"]
+        _m = _ov.set_index("overlap").loc["study3(CLR∩DESeq2∩ALDEx2)", "members"]
         n_study3 = 0 if not isinstance(_m, str) or not _m.strip() else len(_m.split(";"))
     except Exception:
         n_study3 = 0
@@ -98,7 +94,7 @@ def main():
                           for i, r in perm.iterrows()) if perm is not None else "n/a")
     ng = cov["group"].value_counts().to_dict()
 
-    log.info("metagenomics report: %d taxa, CLR-LM=%d DESeq2=%d ANCOM-BC2=%d significant",
+    log.info("metagenomics report: %d taxa, CLR-LM=%d DESeq2=%d ALDEx2=%d significant",
              n_taxa_tested, n_clr, n_deseq, n_anc)
 
     with PdfPages(OUT_PDF) as pdf:
@@ -134,7 +130,7 @@ def main():
             f"  * Community composition differs by group: PERMANOVA {perm_txt}.",
             "  * Within-sample (alpha) diversity does not differ.",
             f"  * Differential abundance on an IDENTICAL filtered set of {n_taxa_tested} taxa:",
-            f"      CLR linear model {n_clr}, ANCOM-BC2 {n_anc}, DESeq2 {n_deseq} at q<0.05.",
+            f"      CLR linear model {n_clr}, ALDEx2 {n_anc}, DESeq2 {n_deseq} at q<0.05.",
             f"      Detection filter >={MIN_READS} reads in >={MIN_READ_PREV*100:g}% of samples:",
             f"      {n_taxa_tested} taxa, up from {n_taxa_snf} under the original 10% / 1e-4 floors.",
             f"      the three-method consensus is {n_study3} taxa (Fig. 4).",
@@ -256,7 +252,7 @@ def main():
         # ---------------- three differential methods ---------------- #
         nz_txt = ""
         if ancs is not None and "n_struct_zero" in ancs.columns:
-            nz_txt = (f" ANCOM-BC2 additionally flagged {int(ancs['n_struct_zero'].iloc[0])} "
+            nz_txt = (f" ALDEx2 additionally flagged {int(ancs['n_struct_zero'].iloc[0])} "
                       f"structural zeros — taxa absent from an entire group, the presence/absence "
                       f"pattern that log-ratio models handle badly through pseudocounts.")
         figure_page(pdf, "Figure 3 | Differential abundance: three methods on identical input", [
@@ -264,34 +260,47 @@ def main():
             (R("metagenomics", "deseq2_pathogens.png"), "b"),
             (R("metagenomics", "differential_volcano.png"), "c"),
             (R("metagenomics", "differential_top_taxa.png"), "d"),
-            (R("metagenomics", "ancombc", "ancombc2_volcano.png"), "e"),
-            (R("metagenomics", "ancombc", "ancombc2_top.png"), "f"),
+            (R("metagenomics", "aldex2", "aldex2_volcano.png"), "e"),
+            (R("metagenomics", "aldex2", "aldex2_top.png"), "f"),
         ], ncols=2, bottom=0.21, caption=(
             f"Three structurally DIFFERENT methods on the SAME {n_taxa_tested} filtered taxa "
             f"(>={MIN_READS} reads in >={MIN_READ_PREV*100:g}% of samples), each adjusted "
             "for age and sex, "
-            "BH-FDR at q<0.05. MaAsLin2 was retired from this comparison: it and the CLR linear "
-            "model are both log-ratio models and their coefficients correlated r=0.994, so they "
-            "were one method counted twice. ANCOM-BC2 replaces it because it differs in kind — "
-            "it estimates the per-sample sampling fraction explicitly and models structural "
-            "zeros. Each method is shown as a volcano plus its leading taxa by effect size; "
+            "BH-FDR at q<0.05. Two methods have been retired from this comparison. MaAsLin2 "
+            "went first: it and the CLR linear model are both log-ratio regressions and their "
+            "coefficients correlated r=0.994, so they were one method counted twice. ANCOM-BC2 "
+            "replaced it, and was itself retired after a permutation check showed its FDR is "
+            "not controlled on this data — with the diagnosis labels randomly permuted it still "
+            "called 238, 157 and 422 taxa at q<0.05 (mean 272) against 459 observed, an "
+            "empirical false-discovery rate near 59% rather than the nominal 5%. Raising its "
+            "prevalence cut to 20% reduced but did not remove the problem (43 and 30 permuted "
+            "against 178 observed, ~21%). Its calls concentrated in taxa that are median 85% "
+            "zeros, where a log-ratio estimate depends on the pseudocount. ALDEx2 replaces it "
+            "because it addresses exactly that: instead of substituting a fixed pseudocount it "
+            f"draws {MC_NOTE} from a Dirichlet posterior over each sample's counts, so the "
+            "uncertainty of a near-zero count is carried into the inference. On the same "
+            "permutation check ALDEx2 called 0 taxa in all three runs against 3 observed, and "
+            "the CLR linear model sits at the nominal ~5% (Figure S1c). DESeq2 has NOT been "
+            "calibrated this way and is the most liberal of the three. "
+            "Each method is shown as a volcano plus its leading taxa by effect size; "
             "red = up in autism, blue = up in control, grey = not significant. "
             f"(a,b) DESeq2, negative binomial on Bracken counts: {n_deseq} taxa; in (b) a star "
             "marks species matching a curated pathogen reference. "
             f"(c,d) CLR linear model (~group+age+sex+log_depth): {n_clr} taxa. Leading hits: "
             f"{top_taxa or 'see table'}. "
-            f"(e,f) ANCOM-BC2 (~age+sex+group): {n_anc} taxa robust at q<0.05 AND passed_ss, "
-            f"of {n_anc_q05} reaching q<0.05.{nz_txt} "
+            f"(e,f) ALDEx2 (~age+sex+group, {MC_NOTE}): {n_anc} taxa at BH q<0.05. "
             "Note on depth: the CLR model adjusts for it explicitly because the log-ratio "
             "transform does not remove depth-driven detection effects, whereas DESeq2 (size "
-            "factors) and ANCOM-BC2 (sampling fraction) correct for it internally — adding it "
-            "to their designs would double-correct. Agreement across all three is quantified in "
-            "Figure 4; single-method hits, DESeq2's especially, should not be reported alone."))
+            "factors) and ALDEx2 (its own CLR over the Monte-Carlo instances) correct for it "
+            "internally — adding it to their designs would double-correct. Agreement across all "
+            "three is quantified in Figure 4; single-method hits, DESeq2's especially, should "
+            "not be reported alone. Note the spread: 158 / 45 / 3 on identical input is itself "
+            "a statement about how much of a differential-abundance result is method choice."))
 
         ov_txt = ""
         if ov is not None:
             d = dict(zip(ov["overlap"], ov["members"].fillna("")))
-            ov_txt = d.get("study3(CLR∩DESeq2∩ANCOM-BC2)", "")
+            ov_txt = d.get("study3(CLR∩DESeq2∩ALDEx2)", "")
         pf = read_csv(R("metagenomics", "taxa_provenance_flags.csv"))
         try:
             cont_txt = "; ".join(f"{r.method} {int(r.n_contaminant_genus)}/{int(r.n_sig)}"
@@ -302,12 +311,10 @@ def main():
             (R("metagenomics", "taxa_overlap_venn.png"), "a"),
         ], ncols=1, bottom=0.18, caption=(
             "Overlap of ASD-associated taxa across the three differential methods (CLR linear "
-            f"model, DESeq2, ANCOM-BC2), all run on the identical {n_taxa_tested}-taxon filtered "
+            f"model, DESeq2, ALDEx2), all run on the identical {n_taxa_tested}-taxon filtered "
             "set. Names are normalised (dots/underscores/brackets/'Candidatus'/case) before "
-            "matching, because the R outputs encode them with dots. ANCOM-BC2 is counted at "
-            f"q<0.05 AND passed_ss ({n_anc} taxa); the {n_anc_q05} taxa reaching q<0.05 without "
-            "surviving its pseudocount sensitivity check are treated as non-significant, as "
-            "ANCOM-BC2's own diff_robust column does. "
+            "matching, because the R outputs encode them with dots. ALDEx2 is counted at "
+            f"BH q<0.05 ({n_anc} taxa). "
             f"Taxa recovered by all three methods: {ov_txt or 'see taxa_overlap.csv'}. These "
             "survive a compositional linear model, a count-based negative-binomial model and a "
             "sampling-fraction model alike, so they are the most method-robust hits here. "
@@ -712,7 +719,7 @@ def main():
             "replaced.\n"
             "\n"
             f"b, Taxa at BH q<0.05 (CLR linear model) versus prevalence cut; grey, taxa retained "
-            f"({curve_short}). {MIN_READ_PREV*100:g}% is not a literature default: ANCOM-BC2 (Lin & "
+            f"({curve_short}). {MIN_READ_PREV*100:g}% is not a literature default: ALDEx2 (Lin & "
             "Peddada, Nat Commun 11:3514, 2020) and MaAsLin2 use 10%, edgeR would use the smallest "
             f"group size (n=99). It is set just above the detectability bound - a taxon in k of 198 "
             f"samples cannot reach nominal P<0.05 below k={kmin} ({kminp:.1f}%; Fisher exact, best "
@@ -766,7 +773,7 @@ def main():
             f"enriched {_enr('kept'):.1f}x, taxa below 1% prevalence {_enr('dropped_prev_<1%'):.1f}x. "
             "Read counts and prevalence ignore diagnosis, meeting the independence requirement of "
             "Nearing et al. (Nat Commun 13:342, 2022). b uses the CLR linear model only; DESeq2 and "
-            "ANCOM-BC2 filter internally."))
+            "ALDEx2 filter internally."))
 
         # ---------------- synthesis ---------------- #
         text_page(pdf, "Synthesis — metagenomics only", [
@@ -776,7 +783,7 @@ def main():
             f"    ({perm_txt}), while alpha diversity is not — a compositional shift rather",
             "    than a loss of richness.",
             "  * A small, method-robust differential set. On identical filtering the three",
-            f"    methods give {n_clr} / {n_anc} / {n_deseq} taxa (CLR-LM / ANCOM-BC2 / DESeq2);",
+            f"    methods give {n_clr} / {n_anc} / {n_deseq} taxa (CLR-LM / ALDEx2 / DESeq2);",
             f"    the three-way intersection is: {ov_txt or 'see Fig. 4'}.",
             f"  * Methanogen carriage is the headline result: adjusted OR "
             f"{_mv(meth,'logistic_OR_autism'):.2f} for ASD (Figs 6, 6b).",

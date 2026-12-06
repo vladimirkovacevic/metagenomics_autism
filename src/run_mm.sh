@@ -22,8 +22,8 @@ echo "[12b/14] MOFA autism 3-block";         $PY src/mm_integration_mofa_autism3
 echo "[13/14] DIABLO per age group (R)";     Rscript src/mm_integration_diablo_agegroups.R
 echo "[13c/14] gene-family differential";    $PY src/mm_genefamilies.py
 echo "[13d/14] pathway species contribs";    $PY src/mm_pathway_contributions.py
-echo "[13e/14] ANCOM-BC2 (R)";               Rscript src/mg_ancombc.R
-echo "[13e2/14] taxa overlap vs literature"; $PY src/mm_taxa_overlap.py  # needs ANCOM-BC2 output
+echo "[13e/14] ALDEx2 (R)";                  Rscript src/mg_aldex2.R
+echo "[13e2/14] taxa overlap (3 methods)";   $PY src/mm_taxa_overlap.py  # needs ALDEx2 output
 echo "[13f/14] WGCNA co-abundance (R)";      Rscript src/mg_wgcna.R
 echo "[13g/14] adonis2 + betadisper (R)";    Rscript src/mg_betadiv.R
 echo "[13h/14] methanogen carriage";         $PY src/mg_methanogen.py
