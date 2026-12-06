@@ -188,9 +188,13 @@ def main():
     log.info("reagent genera: %d genera, %d taxa, %.2f%% of the community (median)",
              len(cdf), n_removed, 100 * tot_all.median())
 
-    fig = plt.figure(figsize=(13.2, 9.6))
-    gs = fig.add_gridspec(2, 2, wspace=0.24, hspace=0.42, height_ratios=[1.0, 1.15],
-                          left=0.075, right=0.985, top=0.94, bottom=0.05)
+    # Wide aspect on purpose: figure_page preserves the image aspect ratio, so a
+    # tall figure placed in the short, wide band left over above a long caption is
+    # height-limited and gets centred, leaving dead margins down both sides. A
+    # landscape aspect fills the page width instead.
+    fig = plt.figure(figsize=(15.4, 7.3))
+    gs = fig.add_gridspec(2, 2, wspace=0.20, hspace=0.46, height_ratios=[1.0, 1.25],
+                          left=0.055, right=0.995, top=0.93, bottom=0.055)
     RED, BLU = "#d7191c", "#2c7bb6"
 
     # ---- (a) where ">=10 reads" sits in the data ---- #
@@ -240,7 +244,7 @@ def main():
                  fontsize=9.6, fontweight="bold", va="top")
     axc.plot([0, sum(widths)], [yv - 0.055] * 2, transform=axc.transAxes,
              color="#333333", lw=1.0)
-    yv -= 0.095
+    yv -= 0.105
     for r in top.itertuples():
         fold = r.fold_asd_over_ctrl
         fold_s = "n/a" if not np.isfinite(fold) else f"{fold:.2f}x"
@@ -256,7 +260,7 @@ def main():
                      color=(RED if sig and i == 6 and np.isfinite(fold) and fold > 1
                             else BLU if sig and i == 6 else "black"),
                      fontstyle="italic" if i == 0 else "normal")
-        yv -= 0.065
+        yv -= 0.067
     rest = len(cdf) - len(top)
     axc.plot([0, sum(widths)], [yv + 0.015] * 2, transform=axc.transAxes,
              color="#999999", lw=0.8)
