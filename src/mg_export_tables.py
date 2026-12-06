@@ -8,6 +8,7 @@ Produces two files under data/:
     DESeq2            DESeq2, every tested taxon
     ANCOM_BC2         ANCOM-BC2, every tested taxon
     *_significant     the q<0.05 subset of each of the three
+    Union_significant taxa called by at least one method, with each method's verdict
     Overlap_summary   the set intersections drawn in the overlap figure
     Overlap_<set>     one sheet per intersection, with members
     Exclusive_taxa    the group-exclusive rare taxa table (the figure's table panel)
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import os
 
+import numpy as np
 import pandas as pd
 
 import mm_common as C
@@ -82,6 +84,56 @@ def export_diff():
                        anc[anc["robust"].astype(bool)]
                        if anc is not None and "robust" in anc.columns
                        else (anc[anc["qval"] < 0.05] if anc is not None else None))
+        # ---- union: every taxon called by at least one of the three ---- #
+        # Joined on the normalised name (mm_common.norm_taxon), the same key the
+        # overlap figure uses, because the R outputs can encode species names with
+        # dots where the Python output uses spaces.
+        def _sig(df, col, thr=0.05, flag=None):
+            if df is None:
+                return pd.DataFrame()
+            d = df[df[flag].astype(bool)] if flag and flag in df.columns else df[df[col] < thr]
+            return d.copy()
+
+        parts = {
+            "CLR_LM": (_sig(clr, "qval"), "coef_group", "qval", None),
+            "DESeq2": (_sig(des, "padj"), "log2FoldChange", "padj", None),
+            "ANCOM_BC2": (_sig(anc, "qval", flag="robust"), "lfc", "qval", "passed_ss"),
+        }
+        rows, disp = {}, {}
+        for meth, (d, eff, qc, extra) in parts.items():
+            for r in d.itertuples():
+                key = C.norm_taxon(r.taxon)
+                disp.setdefault(key, str(r.taxon))
+                row = rows.setdefault(key, {})
+                row[f"{meth}_sig"] = True
+                row[f"{meth}_effect"] = getattr(r, eff, None)
+                row[f"{meth}_q"] = getattr(r, qc, None)
+                if extra:
+                    row[f"{meth}_{extra}"] = getattr(r, extra, None)
+        union = None
+        if rows:
+            union = pd.DataFrame.from_dict(rows, orient="index")
+            for meth in parts:
+                union[f"{meth}_sig"] = union.get(f"{meth}_sig", False).fillna(False).astype(bool)
+            union.insert(0, "taxon", [disp[k] for k in union.index])
+            union.insert(1, "n_methods", union[[f"{m}_sig" for m in parts]].sum(axis=1))
+            effs = union[[f"{m}_effect" for m in parts]]
+            # do the methods that called it agree on the direction of the effect?
+            union.insert(2, "direction", np.where(
+                effs.gt(0).sum(axis=1).eq(union["n_methods"]), "up in autism",
+                np.where(effs.lt(0).sum(axis=1).eq(union["n_methods"]), "up in control",
+                         "DISAGREE")))
+            union.insert(3, "provenance_flag", [C.taxon_flag(t) for t in union["taxon"]])
+            union["min_q"] = union[[f"{m}_q" for m in parts]].min(axis=1)
+            union = (union.sort_values(["n_methods", "min_q"], ascending=[False, True])
+                          .reset_index(drop=True))
+        n_union = _sheet(xl, "Union_significant", union)
+        if union is not None:
+            nm = union["n_methods"].value_counts().to_dict()
+            log.info("union of significant taxa: %d (3 methods: %d, 2: %d, 1: %d); "
+                     "direction disagreements: %d", n_union, nm.get(3, 0), nm.get(2, 0),
+                     nm.get(1, 0), int((union["direction"] == "DISAGREE").sum()))
+
         rows_readme += [
             ("CLR_LM", f"CLR linear model ~group+age+sex+log_depth; {n_clr} taxa tested"),
             ("DESeq2", f"DESeq2 negative binomial ~age+sex+group; {n_des} taxa tested"),
@@ -90,6 +142,16 @@ def export_diff():
             ("DESeq2_significant", f"{s_des} taxa at padj<0.05"),
             ("ANCOM_BC2_significant", f"{s_anc} taxa at q<0.05 AND passed_ss "
                                        f"(pseudocount-sensitivity robust)"),
+            ("Union_significant",
+             f"{n_union} taxa called by AT LEAST ONE of the three methods - the union, not the "
+             f"intersection. n_methods says how many called it; <METHOD>_sig / _effect / _q give "
+             f"each method's verdict, effect size and q-value (blank where that method did not "
+             f"call it); direction flags whether the calling methods agree on the sign, and "
+             f"DISAGREE marks the ones that do not; provenance_flag carries the "
+             f"{C.CONTAMINANT_MARK}/{C.ORAL_MARK} marks. Sorted by n_methods then by the smallest "
+             f"q. Effect sizes are NOT on one scale: CLR_LM is a CLR coefficient, DESeq2 is "
+             f"log2 fold change and ANCOM_BC2 is its own log fold change, so compare signs "
+             f"across methods and magnitudes only within a method."),
         ]
 
         # ---- the intersections drawn in the overlap figure ---- #
