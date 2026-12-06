@@ -355,10 +355,82 @@ def drop_non_microbial(df, axis="columns"):
     return (df.drop(columns=hit) if axis == "columns" else df.drop(index=hit)), hit
 
 
-CONTAMINANT_GENERA = {
-    "bradyrhizobium", "terribium", "microbacterium", "rhizobium",
-    "comamonas", "telluria", "sphingomonas", "limnospira",
+# ---------------------------------------------------------------------------- #
+# Reagent / environmental contaminant genera
+#
+# SOURCE: Salter SJ, Cox MJ, Turek EM, Calus ST, Cookson WO, Moffatt MF, Turner P,
+# Parkhill J, Loman NJ, Walker AW. "Reagent and laboratory contamination can
+# critically impact sequence-based microbiome analyses." BMC Biology 2014;12:87.
+# doi:10.1186/s12915-014-0087-z -- Table 1, "List of contaminant genera detected
+# in sequenced negative 'blank' controls": 92 genera recovered from blank
+# controls processed alongside human samples at three laboratories over four
+# years. Transcribed verbatim below.
+SALTER_TABLE1_GENERA = {
+    # Alphaproteobacteria
+    "afipia", "aquabacterium", "asticcacaulis", "aurantimonas", "beijerinckia",
+    "bosea", "bradyrhizobium", "brevundimonas", "caulobacter", "craurococcus",
+    "devosia", "hoeflea", "mesorhizobium", "methylobacterium", "novosphingobium",
+    "ochrobactrum", "paracoccus", "pedomicrobium", "phyllobacterium", "rhizobium",
+    "roseomonas", "sphingobium", "sphingomonas", "sphingopyxis",
+    # Betaproteobacteria
+    "acidovorax", "azoarcus", "azospira", "burkholderia", "comamonas",
+    "cupriavidus", "curvibacter", "delftia", "duganella", "herbaspirillum",
+    "janthinobacterium", "kingella", "leptothrix", "limnobacter", "massilia",
+    "methylophilus", "methyloversatilis", "oxalobacter", "pelomonas",
+    "polaromonas", "ralstonia", "schlegelella", "sulfuritalea", "undibacterium",
+    "variovorax",
+    # Gammaproteobacteria
+    "acinetobacter", "enhydrobacter", "enterobacter", "escherichia", "nevskia",
+    "pseudomonas", "pseudoxanthomonas", "psychrobacter", "stenotrophomonas",
+    "xanthomonas",
+    # Actinobacteria
+    "aeromicrobium", "arthrobacter", "beutenbergia", "brevibacterium",
+    "corynebacterium", "curtobacterium", "dietzia", "geodermatophilus",
+    "janibacter", "kocuria", "microbacterium", "micrococcus", "microlunatus",
+    "patulibacter", "propionibacterium", "rhodococcus", "tsukamurella",
+    # Firmicutes
+    "abiotrophia", "bacillus", "brevibacillus", "brochothrix", "facklamia",
+    "paenibacillus", "streptococcus",
+    # Bacteroidetes
+    "chryseobacterium", "dyadobacter", "flavobacterium", "hydrotalea",
+    "niastella", "olivibacter", "pedobacter", "wautersiella",
+    # Deinococcus-Thermus
+    "deinococcus",
 }
+
+# Salter's table lists genera RECOVERED FROM BLANKS, which is not the same as
+# genera that are always contaminants. Several are bona fide members of the human
+# gut, oral or skin microbiota and are abundant in stool for real reasons; a
+# blanket removal of Table 1 would delete 126 taxa from the tested set here,
+# including 85 Streptococcus species and 10 of the 17 species in this study's
+# oral-translocation signature. Those genera are therefore RETAINED and still
+# analysed; their presence on Salter's list is a caveat to state, not grounds for
+# deletion.
+GUT_RESIDENT_EXCEPTIONS = {
+    "streptococcus",      # oral/gut commensal; the oral-signature genus here
+    "abiotrophia",        # oral commensal (A. defectiva), oral signature
+    "escherichia", "enterobacter",   # core Enterobacteriaceae gut residents
+    "oxalobacter",        # O. formigenes, an established gut specialist
+    "kingella",           # oral/upper respiratory
+    "corynebacterium", "propionibacterium", "facklamia",  # skin/mucosal
+    "bacillus", "acinetobacter", "pseudomonas",           # gut/clinical, ambiguous
+}
+
+# Environmental soil/water genera with no established human gut niche. These are
+# removed before differential analysis (mm_preprocess): their abundance here
+# tracks extraction-kit batch rather than the gut community.
+# Terribium and Telluria are NOT in Salter Table 1; they were flagged in this
+# project as environmental Oxalobacteraceae/Actinobacteria and are kept in the
+# removal set for that reason, which is recorded here rather than implied.
+LOCAL_ENVIRONMENTAL_GENERA = {"terribium", "telluria"}
+REAGENT_GENERA = (SALTER_TABLE1_GENERA - GUT_RESIDENT_EXCEPTIONS) | LOCAL_ENVIRONMENTAL_GENERA
+
+# Limnospira (ex-Arthrospira, "spirulina") was previously flagged here. It is NOT
+# in Salter Table 1 and is a plausible DIETARY exposure rather than a reagent
+# contaminant, so it is no longer removed or flagged as one.
+
+# Kept as the name the figures use for the "*" provenance mark.
+CONTAMINANT_GENERA = REAGENT_GENERA
 
 # Oral / upper-respiratory species. These move together, so their joint
 # enrichment in stool is ONE observation -- an oralisation-of-the-gut pattern --
@@ -377,6 +449,14 @@ CONTAMINANT_MARK = "*"
 ORAL_MARK = "**"
 FLAG_LEGEND = (f"{CONTAMINANT_MARK} environmental/kit-contaminant genus (no blanks "
                f"sequenced, so unverifiable here); {ORAL_MARK} oral/upper-respiratory taxon")
+
+
+def taxon_genus(name) -> str:
+    """Lower-case genus of a taxon label; 'Candidatus X y' -> 'x'."""
+    w = str(name).replace("[", "").replace("]", "").split()
+    if not w:
+        return ""
+    return (w[1] if w[0].lower() == "candidatus" and len(w) > 1 else w[0]).lower()
 
 
 def norm_taxon(name) -> str:

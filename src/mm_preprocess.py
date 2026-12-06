@@ -108,6 +108,18 @@ def main():
     if dropped_nm:
         log.info("metagenomics counts: dropped %d non-microbial taxa: %s",
                  len(dropped_nm), dropped_nm)
+    # Drop reagent/environmental contaminant genera BEFORE anything downstream, so
+    # they are absent from the saved count table, the depth covariate, the tested
+    # set, the CLR denominator, ANCOM-BC2's sampling-fraction estimate and every
+    # FDR family (mm_common.REAGENT_GENERA, from Salter et al. 2014 BMC Biol 12:87
+    # Table 1 minus genera that are genuine gut/oral/skin residents). They stay in
+    # data/metagenomics.tsv so Figure S1 can still quantify them.
+    contam = [t for t in counts.index if C.taxon_genus(t) in C.REAGENT_GENERA]
+    counts = counts.drop(index=contam)
+    mg = mg.drop(columns=[t for t in contam if t in mg.columns])
+    log.info("removed %d taxa in %d reagent/environmental genera before analysis",
+             len(contam), len({C.taxon_genus(t) for t in contam}))
+
     counts.to_csv(os.path.join(C.PRE, "metagenomics_counts.tsv"), sep="\t")
     log.info("metagenomics counts (for DESeq2): %d taxa x %d samples", *counts.shape)
 

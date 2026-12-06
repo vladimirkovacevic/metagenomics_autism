@@ -66,8 +66,11 @@ def main():
 
     # Provenance tallies per method, for the figure footer and the caption.
     def _tally(names):
-        c = sum(1 for x in names if C.CONTAMINANT_MARK in C.taxon_flag(x))
-        o = sum(1 for x in names if C.ORAL_MARK in C.taxon_flag(x))
+        # Test set membership, NOT substring presence in the marker: CONTAMINANT_MARK
+        # is "*" and ORAL_MARK is "**", so `"*" in flag` was true for every oral
+        # taxon and the contaminant tally silently included all of them.
+        c = sum(1 for x in names if C.taxon_genus(x) in C.CONTAMINANT_GENERA)
+        o = sum(1 for x in names if C.norm_taxon(x) in C.ORAL_SPECIES)
         return c, o
     tally = {"CLR-LM": _tally(A), "ANCOM-BC2": _tally(Dset), "DESeq2": _tally(Cset)}
     for m, (c, o) in tally.items():

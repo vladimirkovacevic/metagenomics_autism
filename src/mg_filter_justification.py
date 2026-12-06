@@ -95,9 +95,15 @@ def _clr(df):
 
 def main():
     C.ensure_dirs(OUT)
-    rel = pd.read_csv(os.path.join(C.DATA, "metagenomics.tsv"), sep="\t", index_col=0)
+    # rel_full keeps the reagent genera, because panel c has to quantify exactly
+    # what was removed. rel/cnt are the ANALYSIS table: host and reagent taxa are
+    # already gone from metagenomics_counts.tsv, so panels a and b describe the
+    # set the differential models actually see.
+    rel_full = pd.read_csv(os.path.join(C.DATA, "metagenomics.tsv"), sep="\t", index_col=0)
     cnt = pd.read_csv(os.path.join(C.PRE, "metagenomics_counts.tsv"),
-                      sep="\t", index_col=0).T.loc[rel.index, rel.columns]
+                      sep="\t", index_col=0).T.loc[rel_full.index]
+    rel = rel_full[[t for t in rel_full.columns if t in cnt.columns]]
+    cnt = cnt[rel.columns]
     cov = pd.read_csv(os.path.join(C.PRE, "covariates.tsv"), sep="\t", index_col=0)
     depth = cnt.sum(axis=1)
     prev = (rel > 0).mean(axis=0)
@@ -151,9 +157,34 @@ def main():
                       "perm_pct_p05": round(e, 2), "enrichment": round(o / max(e, 1e-9), 2)})
     enr = pd.DataFrame(erows)
 
-    fig = plt.figure(figsize=(13.2, 5.0))
-    gs = fig.add_gridspec(1, 2, wspace=0.24,
-                          left=0.075, right=0.985, top=0.90, bottom=0.17)
+    # ---- contaminant inventory, for the table in panel c ---- #
+    from scipy.stats import mannwhitneyu
+    asd = cov["group"].astype(str).reindex(rel_full.index) == "autism"
+    crows = []
+    for g in sorted({C.taxon_genus(t) for t in rel_full.columns} & C.REAGENT_GENERA):
+        cols_g = [t for t in rel_full.columns if C.taxon_genus(t) == g]
+        tot = rel_full[cols_g].sum(axis=1)
+        if (tot > 0).mean() < 0.05:
+            continue
+        try:    pv = mannwhitneyu(tot[asd], tot[~asd]).pvalue
+        except Exception: pv = float("nan")
+        crows.append({"genus": g.capitalize(), "n_species": len(cols_g),
+                      "prevalence_pct": 100 * (tot > 0).mean(),
+                      "mean_abundance": tot.mean(),
+                      "asd_median": tot[asd].median(), "ctrl_median": tot[~asd].median(),
+                      "mwu_p": pv,
+                      "in_salter": g in C.SALTER_TABLE1_GENERA})
+    cdf = pd.DataFrame(crows).sort_values("mean_abundance", ascending=False)
+    cdf.to_csv(os.path.join(OUT, "contaminant_genera.csv"), index=False)
+    n_removed = sum(1 for t in rel_full.columns if C.taxon_genus(t) in C.REAGENT_GENERA)
+    tot_all = rel_full[[t for t in rel_full.columns
+                        if C.taxon_genus(t) in C.REAGENT_GENERA]].sum(axis=1)
+    log.info("reagent genera: %d genera, %d taxa, %.2f%% of the community (median)",
+             len(cdf), n_removed, 100 * tot_all.median())
+
+    fig = plt.figure(figsize=(13.2, 9.6))
+    gs = fig.add_gridspec(2, 2, wspace=0.24, hspace=0.42, height_ratios=[1.0, 1.15],
+                          left=0.075, right=0.985, top=0.94, bottom=0.05)
     RED, BLU = "#d7191c", "#2c7bb6"
 
     # ---- (a) where ">=10 reads" sits in the data ---- #
@@ -189,6 +220,43 @@ def main():
     ax.set_ylabel("taxa at BH q<0.05 (CLR linear model)")
     ax.set_title(f"b   The prevalence cut (>={MIN_READ_PREV*100:g}% of samples)", loc="left",
                  fontsize=13.0, fontweight="bold")
+
+    # ---- (c) the contaminant genera that are removed ---- #
+    axc = fig.add_subplot(gs[1, :]); axc.axis("off")
+    top = cdf.head(13)
+    hdr = ["genus", "species", "% samples", "mean abund.",
+           "median % ASD", "median % ctrl", "MWU p", "Salter T1"]
+    widths = [0.17, 0.075, 0.10, 0.12, 0.135, 0.135, 0.11, 0.09]
+    xs = np.cumsum([0] + widths[:-1])
+    yv = 0.97
+    for x, h in zip(xs, hdr):
+        axc.text(x, yv, h, transform=axc.transData if False else axc.transAxes,
+                 fontsize=9.6, fontweight="bold", va="top")
+    axc.plot([0, sum(widths)], [yv - 0.055] * 2, transform=axc.transAxes,
+             color="#333333", lw=1.0)
+    yv -= 0.095
+    for r in top.itertuples():
+        cells = [r.genus, f"{r.n_species}", f"{r.prevalence_pct:.0f}",
+                 f"{r.mean_abundance:.1e}", f"{100*r.asd_median:.4f}",
+                 f"{100*r.ctrl_median:.4f}",
+                 "<1e-4" if r.mwu_p < 1e-4 else f"{r.mwu_p:.3f}",
+                 "yes" if r.in_salter else "no"]
+        bold = r.mwu_p < 0.05
+        for x, c in zip(xs, cells):
+            axc.text(x, yv, c, transform=axc.transAxes, fontsize=9.3, va="top",
+                     fontweight="bold" if bold and c is cells[6] else "normal",
+                     fontstyle="italic" if c is cells[0] else "normal")
+        yv -= 0.065
+    rest = len(cdf) - len(top)
+    axc.plot([0, sum(widths)], [yv + 0.015] * 2, transform=axc.transAxes,
+             color="#999999", lw=0.8)
+    yv -= 0.025
+    axc.text(0, yv, f"+ {rest} further genera below this abundance; "
+                    f"{len(cdf)} genera and {n_removed} taxa removed in total, "
+                    f"{100*tot_all.median():.2f}% of the community (median sample).",
+             transform=axc.transAxes, fontsize=9.4, va="top", color="#444444")
+    axc.set_title("c   Reagent/environmental genera removed before differential analysis",
+                  loc="left", fontsize=13.0, fontweight="bold")
 
     pd.DataFrame({"prevalence_cut": prev_grid, "n_taxa": nt, "n_sig": ys}).to_csv(
         os.path.join(OUT, "filter_discovery_curve.csv"), index=False)
