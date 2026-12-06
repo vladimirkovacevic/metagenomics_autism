@@ -124,6 +124,8 @@ def export_diff():
             union = (union.sort_values(["n_methods", "min_q"], ascending=[False, True])
                           .reset_index(drop=True))
         n_union = _sheet(xl, "Union_significant", union)
+        n_two = _sheet(xl, "Two_or_more_methods",
+                       union[union["n_methods"] >= 2] if union is not None else None)
         if union is not None:
             nm = union["n_methods"].value_counts().to_dict()
             log.info("union of significant taxa: %d (3 methods: %d, 2: %d, 1: %d); "
@@ -137,6 +139,12 @@ def export_diff():
             ("CLR_LM_significant", f"{s_clr} taxa at q<0.05"),
             ("DESeq2_significant", f"{s_des} taxa at padj<0.05"),
             ("ALDEx2_significant", f"{s_anc} taxa at BH q<0.05"),
+            ("Two_or_more_methods",
+             f"{n_two} taxa called by AT LEAST TWO of the three methods - the same columns as "
+             f"Union_significant, restricted to the cross-method agreement tier. This is the "
+             f"set to prefer over any single method's list: the three differ widely on identical "
+             f"input, so agreement between two of them is a stronger filter than one method's "
+             f"q-value."),
             ("Union_significant",
              f"{n_union} taxa called by AT LEAST ONE of the three methods - the union, not the "
              f"intersection. n_methods says how many called it; <METHOD>_sig / _effect / _q give "
