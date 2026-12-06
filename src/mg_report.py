@@ -645,53 +645,93 @@ def main():
         ], ncols=2, bottom=0.30, caption=wc_cap)
 
         # ---------------- supplementary ---------------- #
+        fj  = read_csv(R("metagenomics", "filter", "filter_facts.csv"))
+        fe  = read_csv(R("metagenomics", "filter", "filter_enrichment.csv"))
+        fc  = read_csv(R("metagenomics", "filter", "filter_discovery_curve.csv"))
+        def _f(col, default="?"):
+            try:    return fj.iloc[0][col]
+            except Exception: return default
+        def _enr(st):
+            try:    return float(fe.loc[fe.stratum == st, "enrichment"].iloc[0])
+            except Exception: return float("nan")
+        kmin  = int(_f("min_k_reaching_p05", 6))
+        kminp = float(_f("min_prev_reaching_p05_pct", 3.0))
+        bmin  = int(_f("min_nonzero_bracken_count", 10))
+        abeq  = float(_f("reads_floor_as_rel_abundance", 5e-7))
+        dep   = float(_f("median_depth", 2e7))
+        try:    curve = "; ".join(f"{r.prevalence_cut*100:g}% -> {int(r.n_sig)} taxa "
+                                  f"(of {int(r.n_taxa)} tested)" for r in fc.itertuples())
+        except Exception: curve = "see filter_discovery_curve.csv"
+
         figure_page(pdf, "Figure S1 | Justification for the taxon filter", [
             (R("metagenomics", "filter", "filter_justification.png"), ""),
-        ], ncols=1, bottom=0.34, caption=(
-            f"Every differential result in this report is computed on the {n_taxa_tested} taxa "
-            f"that reach >={MIN_READS} Bracken reads in >={MIN_READ_PREV*100:g}% of samples. The two "
-            "numbers in that rule come from different kinds of argument, and this figure gives "
-            "each one separately. "
-            f"(a) THE READ FLOOR IS BORROWED. >={MIN_READS} reads is the min.count default of edgeR's "
-            "filterByExpr [Chen, Lun & Smyth (2016) F1000Research 5:1438], the standard "
-            "per-sample count filter for this data shape; it asks whether a taxon was actually "
-            "measured in a given sample rather than whether it is abundant on average. On THIS "
-            f"dataset it is a no-op: the smallest non-zero Bracken count in the entire table is "
-            f"{MIN_READS}, because Bracken was run at its own default -t {MIN_READS} and never emitted "
-            "anything smaller. The floor therefore coincides with the upstream threshold instead "
-            "of adding a second one, and the prevalence cut does all the selecting. It is kept "
-            "explicit so the rule stays correct if Bracken is re-run at a different -t, and "
-            "because the reliability assumption should be stated rather than inherited silently. "
-            "At median depth 10 reads is 5e-07 relative abundance, ~20x below the 1e-5 mean floor "
-            "it replaced, so no abundance filtering is happening by the back door. "
-            f"(b) THE PREVALENCE CUT IS NOT A LITERATURE DEFAULT and is not presented as one. "
-            "ANCOM-BC2 [Lin & Peddada (2020) Nat Commun 11:3514] and MaAsLin2 both default to "
-            "10%, and edgeR's own rule would use the smallest group size (99 here), far too "
-            "strict for sparse microbiome data where group-exclusive taxa are of interest. It is "
-            "chosen on a detectability argument instead: a taxon present in k of 198 samples has "
-            "a FLOOR on the p-value it can attain, however perfectly it splits by diagnosis. "
-            "Below k=6 (3.0%) it cannot reach even nominal p<0.05, so it can never survive FDR "
-            f"and only enlarges the testing family. The {MIN_READ_PREV*100:g}% cut ({MIN_READ_PREV*198:.0f} samples) "
-            "sits just above that bound. "
-            "(c) WHETHER CHOOSING A THRESHOLD THIS WAY IS LEGITIMATE. Tuning a filter on the data "
-            "is admissible under independent filtering [Bourgon, Gentleman & Huber (2010) PNAS "
-            "107:9546-9551] on two conditions: the filter statistic must be independent of the "
-            "test statistic under the null, and the retained features must be enriched for real "
-            "effects. Both are tested here rather than assumed. Blue is the observed rate of "
-            "p<0.05 per stratum; grey is the same rate under 50 permutations of the diagnosis "
-            "labels. Grey sits at ~5% wherever the stratum is testable, confirming the filter "
-            "does not by itself create signal; the retained taxa are enriched 4.4x over that "
-            "null. Taxa below 1% prevalence show 0.0x — they are statistically dead and removing "
-            "them is free. Read counts and prevalence are computed over the whole cohort and "
-            "ignore diagnosis, which is the independence requirement Nearing et al. [(2022) Nat "
-            "Commun 13:342] impose on microbiome differential abundance. "
-            "(d) WHERE THE CUT SITS ON THE DISCOVERY CURVE. Discoveries rise steeply to ~5% and "
-            "then plateau to ~20% before falling again. The chosen 5% is taken from the LOW end "
-            "of that plateau rather than its maximum: tuning to the argmax would be fitting the "
-            "threshold to the outcome, and the lower cut leaves more rare taxa available to the "
-            "structural-zero and group-exclusive analyses, which run on the unfiltered table. "
-            "CAVEAT: panel d is computed with the CLR linear model only; DESeq2 and ANCOM-BC2 "
-            "apply their own internal filtering on top of this one."))
+        ], ncols=1, bottom=0.56, caption=(
+            f"Every differential result in this report is computed on the {n_taxa_tested} taxa that "
+            f"reach at least {MIN_READS} Bracken reads in at least {MIN_READ_PREV*100:g}% of the "
+            f"198 samples. The rule has two numbers and they "
+            "rest on different arguments, so each is justified separately below.\n"
+            "\n"
+            f"THE READ FLOOR (panel a). Requiring {MIN_READS} reads before a taxon counts as present in "
+            "a sample is the min.count default of edgeR's filterByExpr [Chen, Lun & Smyth (2016) "
+            "F1000Research 5:1438], the standard per-sample count filter for data of this shape. "
+            "It asks whether a taxon was actually measured in a given sample, rather than whether "
+            "it is abundant on average. That distinction matters: the floor it replaced (mean "
+            "relative abundance >=1e-5 taken over ALL samples) divided a rare taxon's signal by its "
+            "own zeros, so a taxon present in 5 of 198 samples had to reach roughly 8,000 reads "
+            "wherever it occurred in order to pass, while a universal taxon needed only 200. That "
+            "is a second rarity ban, not an abundance floor, and it excluded Methanobrevibacter sp. "
+            "YE315 and M. millerae despite both exceeding 15% prevalence.\n"
+            "\n"
+            f"Panel a shows the histogram of every non-zero taxon-sample read count, with the "
+            f"{MIN_READS}-read line in red. The distribution stops dead at the line: the smallest "
+            f"non-zero count anywhere in the table is {bmin}, because Bracken itself was run at its "
+            f"default -t {bmin} and never emitted anything smaller. ON THIS DATASET THE READ FLOOR "
+            "IS THEREFORE A NO-OP. It coincides with the threshold already applied upstream instead "
+            "of adding a second one, and the prevalence cut does all the selecting. It is kept in "
+            "the rule for two reasons: it states the reliability assumption explicitly rather than "
+            "inheriting it silently, and it keeps the filter correct if Bracken is ever re-run at a "
+            f"different -t. For scale, {MIN_READS} reads at the median depth of {dep/1e6:.0f}M is "
+            f"{abeq:.1e} relative abundance, about {1e-5/abeq:.0f}x below the 1e-5 mean floor it "
+            "replaced, so no abundance filtering is happening by the back door.\n"
+            "\n"
+            f"THE PREVALENCE CUT (panel b). {MIN_READ_PREV*100:g}% is NOT a literature default and is "
+            "not presented as one. ANCOM-BC2 [Lin & Peddada (2020) Nat Commun 11:3514] and MaAsLin2 "
+            "both default to 10%, and edgeR's own rule would use the smallest group size (99 here), "
+            "far too strict for sparse microbiome data in which group-exclusive taxa are of "
+            "interest. It is chosen on two grounds.\n"
+            "\n"
+            "First, detectability. A taxon present in only k of 198 samples has a FLOOR on the "
+            "p-value it can attain, however perfectly its presence happens to split by diagnosis. "
+            f"Computing that floor exactly (Fisher exact, best possible 99/99 split) gives k={kmin} "
+            f"({kminp:.1f}%) as the point below which a taxon cannot reach even nominal p<0.05, so "
+            "it can never survive FDR correction and its only effect is to enlarge the testing "
+            f"family and dilute everything else. The {MIN_READ_PREV*100:g}% cut "
+            f"({MIN_READ_PREV*198:.0f} samples) sits just above that bound.\n"
+            "\n"
+            "Second, the discovery curve in panel b, which counts BH-significant taxa as the "
+            f"prevalence cut is moved: {curve}. Discoveries climb steeply to about 5% and then "
+            f"plateau out to about 20% before falling again. {MIN_READ_PREV*100:g}% is deliberately "
+            "taken from the LOW end of that plateau rather than from its maximum: tuning a "
+            "threshold to the argmax would be fitting it to the outcome, and the lower cut leaves "
+            "more rare taxa available to the structural-zero and group-exclusive analyses, which "
+            "run on the unfiltered table.\n"
+            "\n"
+            "WHY CHOOSING A THRESHOLD FROM THE DATA IS ADMISSIBLE. Independent filtering [Bourgon, "
+            "Gentleman & Huber (2010) PNAS 107:9546-9551] permits it on two conditions: the filter "
+            "statistic must be independent of the test statistic under the null, and the retained "
+            "features must be enriched for real effects. Both were tested rather than assumed, by "
+            "re-running the per-taxon test under 50 permutations of the diagnosis labels. Under "
+            "permutation the rate of p<0.05 sits at about 5% in every testable stratum, confirming "
+            "that filtering does not by itself manufacture signal. Against that null the retained "
+            f"taxa are enriched {_enr('kept'):.1f}x, while taxa below 1% prevalence come in at "
+            f"{_enr('dropped_prev_<1%'):.1f}x - they are statistically dead and removing them costs "
+            "nothing. Read counts and prevalence are computed across the whole cohort and ignore "
+            "diagnosis entirely, which is the independence requirement Nearing et al. [(2022) Nat "
+            "Commun 13:342] impose on microbiome differential abundance. The per-stratum numbers "
+            "are in filter_enrichment.csv.\n"
+            "\n"
+            "CAVEAT. Panel b is computed with the CLR linear model only; DESeq2 and ANCOM-BC2 apply "
+            "their own internal filtering on top of this one, so their counts move differently."))
 
         # ---------------- synthesis ---------------- #
         text_page(pdf, "Synthesis — metagenomics only", [
