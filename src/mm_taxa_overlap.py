@@ -79,12 +79,15 @@ def main():
                                        ("DESeq2", len(Cset), tally["DESeq2"])]]).to_csv(
         os.path.join(OUT, "taxa_provenance_flags.csv"), index=False)
 
-    fig = plt.figure(figsize=(13.5, 6.6))
-    axv = fig.add_axes([0.0, 0.0, 0.6, 1.0]); axt = fig.add_axes([0.6, 0.02, 0.4, 0.96]); axt.axis("off")
+    # Aspect matters for the report page: figure_page preserves it, and the panel
+    # is width-limited in its column, so a very wide figure renders short and
+    # wastes the vertical band. Roughly 3:2 fills the page without shrinking.
+    fig = plt.figure(figsize=(13.2, 8.6))
+    axv = fig.add_axes([0.0, 0.03, 0.56, 0.94]); axt = fig.add_axes([0.57, 0.02, 0.43, 0.96]); axt.axis("off")
     venn(sets, ax=axv, cmap=[C.CAT_PALETTE[0], C.CAT_PALETTE[1], C.CAT_PALETTE[2]],
          fontsize=12, legend_loc="upper left")
-    axv.set_title("Overlap of ASD differential taxa across the three methods",
-                  fontsize=18, fontweight="bold")
+    axv.set_title("Overlap of ASD differential taxa", loc="left",
+                  fontsize=15, fontweight="bold")
 
     def block(title, items, col):
         out = [(title, True, col)]
@@ -100,10 +103,10 @@ def main():
     rows += block(f"CLR-LM ∩ DESeq2 only (n={len(clr_des)}):", clr_des, C.CAT_PALETTE[2])
     y = 0.99
     for text, bold, col in rows:
-        axt.text(0.0, y, text, transform=axt.transAxes, fontsize=11.4, va="top",
+        axt.text(0.0, y, text, transform=axt.transAxes, fontsize=11.0, va="top",
                  fontweight="bold" if bold else "normal", color=col,
                  fontstyle="italic" if text.strip().startswith("•") else "normal")
-        y -= 0.028
+        y -= 0.0268
     pd.DataFrame({"overlap": ["study3(CLR∩DESeq2∩ALDEx2)", "CLR∩ALDEx2"],
                   "members": ["; ".join(disp.get(x, x) for x in s)
                               for s in [study3, clr_anc]]}).to_csv(
