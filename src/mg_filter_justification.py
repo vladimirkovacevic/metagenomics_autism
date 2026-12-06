@@ -168,10 +168,16 @@ def main():
             continue
         try:    pv = mannwhitneyu(tot[asd], tot[~asd]).pvalue
         except Exception: pv = float("nan")
+        # Fold change is taken on the group MEANS, not the medians shown beside it:
+        # several of these genera are absent from more than half of one group, so
+        # their median is exactly 0 and a median ratio would be 0/0 or infinite.
+        m_a, m_c = float(tot[asd].mean()), float(tot[~asd].mean())
         crows.append({"genus": g.capitalize(), "n_species": len(cols_g),
                       "prevalence_pct": 100 * (tot > 0).mean(),
                       "mean_abundance": tot.mean(),
                       "asd_median": tot[asd].median(), "ctrl_median": tot[~asd].median(),
+                      "asd_mean": m_a, "ctrl_mean": m_c,
+                      "fold_asd_over_ctrl": (m_a / m_c) if m_c > 0 else float("inf"),
                       "mwu_p": pv,
                       "in_salter": g in C.SALTER_TABLE1_GENERA})
     cdf = pd.DataFrame(crows).sort_values("mean_abundance", ascending=False)
@@ -225,8 +231,8 @@ def main():
     axc = fig.add_subplot(gs[1, :]); axc.axis("off")
     top = cdf.head(13)
     hdr = ["genus", "species", "% samples", "mean abund.",
-           "median % ASD", "median % ctrl", "MWU p", "Salter T1"]
-    widths = [0.17, 0.075, 0.10, 0.12, 0.135, 0.135, 0.11, 0.09]
+           "median % ASD", "median % ctrl", "fold ASD/ctrl", "MWU p", "Salter T1"]
+    widths = [0.155, 0.065, 0.085, 0.105, 0.115, 0.115, 0.105, 0.095, 0.08]
     xs = np.cumsum([0] + widths[:-1])
     yv = 0.97
     for x, h in zip(xs, hdr):
@@ -236,16 +242,20 @@ def main():
              color="#333333", lw=1.0)
     yv -= 0.095
     for r in top.itertuples():
+        fold = r.fold_asd_over_ctrl
+        fold_s = "n/a" if not np.isfinite(fold) else f"{fold:.2f}x"
         cells = [r.genus, f"{r.n_species}", f"{r.prevalence_pct:.0f}",
                  f"{r.mean_abundance:.1e}", f"{100*r.asd_median:.4f}",
-                 f"{100*r.ctrl_median:.4f}",
+                 f"{100*r.ctrl_median:.4f}", fold_s,
                  "<1e-4" if r.mwu_p < 1e-4 else f"{r.mwu_p:.3f}",
                  "yes" if r.in_salter else "no"]
-        bold = r.mwu_p < 0.05
-        for x, c in zip(xs, cells):
+        sig = r.mwu_p < 0.05
+        for i, (x, c) in enumerate(zip(xs, cells)):
             axc.text(x, yv, c, transform=axc.transAxes, fontsize=9.3, va="top",
-                     fontweight="bold" if bold and c is cells[6] else "normal",
-                     fontstyle="italic" if c is cells[0] else "normal")
+                     fontweight="bold" if sig and i in (6, 7) else "normal",
+                     color=(RED if sig and i == 6 and np.isfinite(fold) and fold > 1
+                            else BLU if sig and i == 6 else "black"),
+                     fontstyle="italic" if i == 0 else "normal")
         yv -= 0.065
     rest = len(cdf) - len(top)
     axc.plot([0, sum(widths)], [yv + 0.015] * 2, transform=axc.transAxes,
@@ -255,7 +265,8 @@ def main():
                     f"{len(cdf)} genera and {n_removed} taxa removed in total, "
                     f"{100*tot_all.median():.2f}% of the community (median sample).",
              transform=axc.transAxes, fontsize=9.4, va="top", color="#444444")
-    axc.set_title("c   Reagent/environmental genera removed before differential analysis",
+    axc.set_title("c   Reagent/environmental genera removed before differential analysis "
+                  "(red fold = higher in autism)",
                   loc="left", fontsize=13.0, fontweight="bold")
 
     pd.DataFrame({"prevalence_cut": prev_grid, "n_taxa": nt, "n_sig": ys}).to_csv(
