@@ -338,30 +338,6 @@ def main():
         ], ncols=1, bottom=0.16, caption=ex_cap)
 
         # ---------------- methanogen carriage ---------------- #
-        mcap = ("Methanobrevibacter carriage treated as a stratifier in its own right rather "
-                "than as one taxon among 250. Carriage is close to a binary human trait — a "
-                "person hosts a methanogen population or essentially does not — and it is both "
-                "the feature that defines the unsupervised SNF sample split and one of the few "
-                "taxa recovered by every differential method. ")
-        if meth is not None:
-            v = meth.iloc[:, 0]
-            mcap += (f"Carriage is defined in Figure 6b; this page asks what it DOES. "
-                     f"(a) Aitchison PCoA coloured by "
-                     f"carriage: carriage is a dominant axis of the ordination "
-                     f"(p={v.get('pc1_p','?')} against PC1), and carriers also have higher "
-                     f"Shannon diversity (p={v.get('shannon_p','?')}). (c) Taxa tracking "
-                     f"carriage after adjusting for group, age, sex and depth: "
-                     f"{v.get('n_taxa_carriage_q05','?')} of {n_taxa_tested} at q<0.05 — "
-                     f"carriage restructures a fifth of the community. (c) Group x carriage "
-                     f"interaction: only {v.get('n_taxa_interaction_q05','?')} of "
-                     f"{n_taxa_tested} taxa at q<0.05, i.e. effectively null — the "
-                     f"ASD-associated shift is the SAME in carriers and non-carriers, so "
-                     f"carriage and diagnosis are additive, independent axes rather than one "
-                     f"acting through the other. Those few hits are driven by the smallest "
-                     f"cell of the design (14 control carriers) and should not be read as "
-                     f"findings; none of them is differentially abundant by the CLR model. "
-                     f"CAVEAT: this hypothesis came from the SNF result in the same dataset, so "
-                     f"it is not an independent confirmation; it needs a second cohort.")
         # Figure 6: what carriage IS. One page, four panels, no mixed questions.
         ov = read_csv(R("metagenomics", "methanogen", "carriage_overview.csv"))
         ab = read_csv(R("metagenomics", "methanogen", "carriage_by_ageband.csv"))
@@ -451,13 +427,6 @@ def main():
         figure_page(pdf, "Figure 6b | Carriage: definition and prevalence", [
             (R("metagenomics", "methanogen", "carriage_definition.png"), ""),
         ], ncols=1, bottom=0.40, caption=dcap)
-
-        # Figure 6b keeps the analytic panels that used to crowd Figure 6.
-        figure_page(pdf, "Figure 6c | What carriage does to the community", [
-            (R("metagenomics", "methanogen", "carriage_ordination.png"), "a"),
-            (R("metagenomics", "methanogen", "carriage_taxa.png"), "b"),
-            (R("metagenomics", "methanogen", "carriage_interaction.png"), "c"),
-        ], ncols=2, bottom=0.26, caption=mcap)
 
         figure_page(pdf, "Figure 7 | Pathogen validation against PATRIC / BV-BRC", [
             (R("metagenomics", "pathogen_validation.png"), "a"),
@@ -675,6 +644,55 @@ def main():
             (R("metagenomics", "wgcna_clusters", "trait_differentiators.png"), "f"),
         ], ncols=2, bottom=0.30, caption=wc_cap)
 
+        # ---------------- supplementary ---------------- #
+        figure_page(pdf, "Figure S1 | Justification for the taxon filter", [
+            (R("metagenomics", "filter", "filter_justification.png"), ""),
+        ], ncols=1, bottom=0.34, caption=(
+            f"Every differential result in this report is computed on the {n_taxa_tested} taxa "
+            f"that reach >={MIN_READS} Bracken reads in >={MIN_READ_PREV*100:g}% of samples. The two "
+            "numbers in that rule come from different kinds of argument, and this figure gives "
+            "each one separately. "
+            f"(a) THE READ FLOOR IS BORROWED. >={MIN_READS} reads is the min.count default of edgeR's "
+            "filterByExpr [Chen, Lun & Smyth (2016) F1000Research 5:1438], the standard "
+            "per-sample count filter for this data shape; it asks whether a taxon was actually "
+            "measured in a given sample rather than whether it is abundant on average. On THIS "
+            f"dataset it is a no-op: the smallest non-zero Bracken count in the entire table is "
+            f"{MIN_READS}, because Bracken was run at its own default -t {MIN_READS} and never emitted "
+            "anything smaller. The floor therefore coincides with the upstream threshold instead "
+            "of adding a second one, and the prevalence cut does all the selecting. It is kept "
+            "explicit so the rule stays correct if Bracken is re-run at a different -t, and "
+            "because the reliability assumption should be stated rather than inherited silently. "
+            "At median depth 10 reads is 5e-07 relative abundance, ~20x below the 1e-5 mean floor "
+            "it replaced, so no abundance filtering is happening by the back door. "
+            f"(b) THE PREVALENCE CUT IS NOT A LITERATURE DEFAULT and is not presented as one. "
+            "ANCOM-BC2 [Lin & Peddada (2020) Nat Commun 11:3514] and MaAsLin2 both default to "
+            "10%, and edgeR's own rule would use the smallest group size (99 here), far too "
+            "strict for sparse microbiome data where group-exclusive taxa are of interest. It is "
+            "chosen on a detectability argument instead: a taxon present in k of 198 samples has "
+            "a FLOOR on the p-value it can attain, however perfectly it splits by diagnosis. "
+            "Below k=6 (3.0%) it cannot reach even nominal p<0.05, so it can never survive FDR "
+            f"and only enlarges the testing family. The {MIN_READ_PREV*100:g}% cut ({MIN_READ_PREV*198:.0f} samples) "
+            "sits just above that bound. "
+            "(c) WHETHER CHOOSING A THRESHOLD THIS WAY IS LEGITIMATE. Tuning a filter on the data "
+            "is admissible under independent filtering [Bourgon, Gentleman & Huber (2010) PNAS "
+            "107:9546-9551] on two conditions: the filter statistic must be independent of the "
+            "test statistic under the null, and the retained features must be enriched for real "
+            "effects. Both are tested here rather than assumed. Blue is the observed rate of "
+            "p<0.05 per stratum; grey is the same rate under 50 permutations of the diagnosis "
+            "labels. Grey sits at ~5% wherever the stratum is testable, confirming the filter "
+            "does not by itself create signal; the retained taxa are enriched 4.4x over that "
+            "null. Taxa below 1% prevalence show 0.0x — they are statistically dead and removing "
+            "them is free. Read counts and prevalence are computed over the whole cohort and "
+            "ignore diagnosis, which is the independence requirement Nearing et al. [(2022) Nat "
+            "Commun 13:342] impose on microbiome differential abundance. "
+            "(d) WHERE THE CUT SITS ON THE DISCOVERY CURVE. Discoveries rise steeply to ~5% and "
+            "then plateau to ~20% before falling again. The chosen 5% is taken from the LOW end "
+            "of that plateau rather than its maximum: tuning to the argmax would be fitting the "
+            "threshold to the outcome, and the lower cut leaves more rare taxa available to the "
+            "structural-zero and group-exclusive analyses, which run on the unfiltered table. "
+            "CAVEAT: panel d is computed with the CLR linear model only; DESeq2 and ANCOM-BC2 "
+            "apply their own internal filtering on top of this one."))
+
         # ---------------- synthesis ---------------- #
         text_page(pdf, "Synthesis — metagenomics only", [
             "",
@@ -686,8 +704,13 @@ def main():
             f"    methods give {n_clr} / {n_anc} / {n_deseq} taxa (CLR-LM / ANCOM-BC2 / DESeq2);",
             f"    the three-way intersection is: {ov_txt or 'see Fig. 4'}.",
             f"  * Methanogen carriage is the headline result: adjusted OR "
-            f"{_mv(meth,'logistic_OR_autism'):.2f} for ASD, and it",
-            "    restructures a fifth of the community, independently of diagnosis (Fig. 6).",
+            f"{_mv(meth,'logistic_OR_autism'):.2f} for ASD (Figs 6, 6b).",
+            f"    Adjusting for group, age, sex and depth, {_mv(meth,'n_taxa_carriage_q05'):.0f} of "
+            f"{n_taxa_tested} taxa track carriage",
+            f"    ({100*_mv(meth,'n_taxa_carriage_q05')/max(n_taxa_tested,1):.0f}% of the community), while the "
+            f"group x carriage interaction is null",
+            f"    ({_mv(meth,'n_taxa_interaction_q05'):.0f} taxa) — carriage and diagnosis are additive, "
+            f"independent axes.",
             f"  * Age modulates effect size, not direction ({n_int} interaction taxa), and the",
             "    control-only trajectory shows no dominant developmental confounder.",
             "",

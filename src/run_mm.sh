@@ -33,6 +33,7 @@ echo "[13j/14] within-group diversity";      $PY src/mg_diversity_within.py
 echo "[13k/14] developmental trajectories";  $PY src/mg_developmental.py
 echo "[13l/14] group-exclusive rare taxa";   $PY src/mg_exclusive_taxa.py
 echo "[13m/14] SNF k=5 vs epilepsy";         $PY src/mg_snf_epilepsy.py
+echo "[13n2/14] filter justification (S1)"; $PY src/mg_filter_justification.py
 echo "[13n/14] Excel exports";              $PY src/mg_export_tables.py
 echo "[14/14] PDF reports";                  $PY src/mm_report.py; $PY src/mg_report.py
 echo "Done -> data/metagenomics_report.pdf (taxonomy) + data/multiomics_report.pdf (cross-block)"
