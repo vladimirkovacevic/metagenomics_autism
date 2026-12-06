@@ -324,3 +324,64 @@ def classify_clinical_columns(clinical: pd.DataFrame):
             else:
                 dropped[c] = f"free-text / high-cardinality string ({nuniq} levels)"
     return continuous, categorical, dropped
+
+
+# --------------------------------------------------------------------------- #
+# Taxon provenance flags — contaminants (*) and oral taxa (**)
+# --------------------------------------------------------------------------- #
+# Environmental / extraction-kit genera. Bradyrhizobium is among the most
+# frequently reported reagent contaminants (Salter et al. 2014, BMC Biol), and
+# in this dataset it has the contaminant profile almost exactly: 47 congeneric
+# species, 2.3e-4 total mean relative abundance, 99% prevalence. There are no
+# blank/negative controls in this study, so these taxa cannot be distinguished
+# from genuine low-abundance gut members here -- hence a flag, not a filter.
+CONTAMINANT_GENERA = {
+    "bradyrhizobium", "terribium", "microbacterium", "rhizobium",
+    "comamonas", "telluria", "sphingomonas", "limnospira",
+}
+
+# Oral / upper-respiratory species. These move together, so their joint
+# enrichment in stool is ONE observation -- an oralisation-of-the-gut pattern --
+# not seventeen independent gut findings, and it is more parsimonious than
+# reading the overlap with pathogen databases as a pathogen enrichment.
+ORAL_SPECIES = {
+    "streptococcus mutans", "streptococcus gordonii", "streptococcus parasanguinis",
+    "streptococcus cristatus", "streptococcus oralis", "streptococcus intermedius",
+    "streptococcus dentalis", "streptococcus lactarius", "streptococcus lingualis",
+    "rothia mucilaginosa", "rothia dentocariosa", "gemella morbillorum",
+    "granulicatella adiacens", "abiotrophia defectiva", "haemophilus parainfluenzae",
+    "lachnoanaerobaculum gingivalis", "selenomonas sputigena",
+}
+
+CONTAMINANT_MARK = "*"
+ORAL_MARK = "**"
+FLAG_LEGEND = (f"{CONTAMINANT_MARK} environmental/kit-contaminant genus (no blanks "
+               f"sequenced, so unverifiable here); {ORAL_MARK} oral/upper-respiratory taxon")
+
+
+def norm_taxon(name) -> str:
+    """Normalise a species name for matching: strip brackets, collapse
+    separators, drop a 'Candidatus ' prefix, lowercase."""
+    import re
+    n = re.sub(r"[\[\]]", "", str(name)).strip().lower()
+    n = re.sub(r"[._]+", " ", n)
+    n = re.sub(r"\s+", " ", n).strip()
+    return n[11:] if n.startswith("candidatus ") else n
+
+
+def taxon_flag(name) -> str:
+    """Return the provenance marker(s) for a taxon: '', '*', '**' or '*/**'."""
+    n = norm_taxon(name)
+    flags = []
+    if n.split(" ")[0] in CONTAMINANT_GENERA:
+        flags.append(CONTAMINANT_MARK)
+    if " ".join(n.split(" ")[:2]) in ORAL_SPECIES:
+        flags.append(ORAL_MARK)
+    return "/".join(flags)
+
+
+def mark_taxon(name, sep=" ") -> str:
+    """Taxon name with its provenance marker appended, e.g.
+    'Bradyrhizobium elkanii *' / 'Streptococcus mutans **'."""
+    f = taxon_flag(name)
+    return f"{name}{sep}{f}" if f else str(name)

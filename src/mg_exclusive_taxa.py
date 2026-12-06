@@ -1,16 +1,20 @@
 """Rare taxa found exclusively in one diagnostic group.
 
-Taxa that appear in ONE group and never in the other, at very low prevalence
-(<=3% of that group's samples). These are invisible to every differential
-method in the report: the prevalence filter removes them by construction, and
-even unfiltered, a taxon seen in 1-3 samples has no power in a per-taxon test.
+Taxa that appear in ONE group and never in the other, within a prevalence BAND
+of 3-10% of that group's samples (3 to 9 of 99 children). These are invisible
+to every differential method in the report: the prevalence filter removes them
+by construction, and even unfiltered they have little power in a per-taxon test.
 
-They are reported as a descriptive list, not as findings. At 1-3 observations a
-group-exclusive taxon is exactly what sampling noise produces: with 99 samples
-per arm, a taxon carried by ~2% of the population will land entirely in one arm
-by chance a large fraction of the time. The expected-by-chance column makes
-that explicit, and a permutation test asks whether there are MORE exclusive
-taxa than label-shuffling alone would give.
+Why a band rather than a simple cap: a taxon seen in only 1-2 samples is what
+sampling noise produces, since with 99 per arm an organism carried by ~2% of
+the population lands entirely in one arm by chance a large fraction of the
+time. Requiring at least 3 carriers removes that singleton/doubleton noise and
+keeps taxa whose one-sided presence is at least repeatable. The 10% ceiling
+keeps the set genuinely rare -- above it, the ordinary differential methods
+apply and this analysis is not the right tool.
+
+They remain a descriptive list, not findings. A permutation test asks whether
+there are MORE exclusive taxa than label-shuffling alone would give.
 
 Runs on the UNFILTERED Bracken table, since the point is the taxa that
 filtering discards.
@@ -32,7 +36,8 @@ import mm_common as C
 log = C.get_logger("exclusive")
 OUT = os.path.join(C.RESULTS, "metagenomics", "exclusive")
 C.set_style()
-MAX_PREV = 0.03     # <=3% of the group's samples
+MIN_PREV = 0.03     # >=3% of the group's samples (drops singleton/doubleton noise)
+MAX_PREV = 0.10     # <=10% of the group's samples (keeps the set rare)
 N_PERM = 1000
 
 
@@ -50,11 +55,12 @@ def main():
     n_a = pres.loc[a_idx].sum(axis=0)
     n_c = pres.loc[c_idx].sum(axis=0)
     cap_a, cap_c = int(np.floor(MAX_PREV * len(a_idx))), int(np.floor(MAX_PREV * len(c_idx)))
-    log.info("prevalence cap at %.0f%%: <=%d autism samples, <=%d control samples",
-             100 * MAX_PREV, cap_a, cap_c)
+    flo_a, flo_c = int(np.ceil(MIN_PREV * len(a_idx))), int(np.ceil(MIN_PREV * len(c_idx)))
+    log.info("prevalence band %.0f-%.0f%%: %d-%d autism samples, %d-%d control samples",
+             100 * MIN_PREV, 100 * MAX_PREV, flo_a, cap_a, flo_c, cap_c)
 
-    excl_a = n_a[(n_c == 0) & (n_a > 0) & (n_a <= cap_a)]
-    excl_c = n_c[(n_a == 0) & (n_c > 0) & (n_c <= cap_c)]
+    excl_a = n_a[(n_c == 0) & (n_a >= flo_a) & (n_a <= cap_a)]
+    excl_c = n_c[(n_a == 0) & (n_c >= flo_c) & (n_c <= cap_c)]
 
     rows = []
     for taxa, grp_name, other in [(excl_a, "autism", c_idx), (excl_c, "control", a_idx)]:
@@ -72,12 +78,15 @@ def main():
     tab = pd.DataFrame(rows).sort_values(
         ["exclusive_to", "n_samples", "max_rel_abundance"], ascending=[True, False, False])
     tab.to_csv(os.path.join(OUT, "exclusive_taxa.csv"), index=False)
-    log.info("exclusive at <=%.0f%%: %d autism-only, %d control-only",
-             100 * MAX_PREV, len(excl_a), len(excl_c))
+    log.info("exclusive within %.0f-%.0f%%: %d autism-only, %d control-only",
+             100 * MIN_PREV, 100 * MAX_PREV, len(excl_a), len(excl_c))
 
     # ---- how many would label-shuffling alone produce? ---- #
     rng = np.random.default_rng(0)
-    cand = pres.loc[:, (pres.sum(axis=0) > 0) & (pres.sum(axis=0) <= cap_a + cap_c)]
+    # an exclusive taxon has all its carriers in one arm, so its total prevalence
+    # is bounded by that arm's ceiling; floors are applied inside the loop
+    cand = pres.loc[:, (pres.sum(axis=0) >= min(flo_a, flo_c)) &
+                       (pres.sum(axis=0) <= max(cap_a, cap_c))]
     obs = len(excl_a) + len(excl_c)
     perm = np.empty(N_PERM, dtype=int)
     labels = np.array([1] * len(a_idx) + [0] * len(c_idx))
@@ -85,8 +94,8 @@ def main():
     for i in range(N_PERM):
         sh = rng.permutation(labels).astype(bool)
         na = M[sh].sum(axis=0); nc = M[~sh].sum(axis=0)
-        perm[i] = int((((nc == 0) & (na > 0) & (na <= cap_a)) |
-                       ((na == 0) & (nc > 0) & (nc <= cap_c))).sum())
+        perm[i] = int((((nc == 0) & (na >= flo_a) & (na <= cap_a)) |
+                       ((na == 0) & (nc >= flo_c) & (nc <= cap_c))).sum())
     p_perm = (1 + (perm >= obs).sum()) / (1 + N_PERM)
     log.info("exclusivity vs chance: observed %d, permutation mean %.1f (sd %.1f), p=%.3f",
              obs, perm.mean(), perm.std(), p_perm)
@@ -101,10 +110,14 @@ def main():
     pd.DataFrame({"metric": ["n_autism_only", "n_control_only", "n_total_observed",
                              "permutation_mean", "permutation_sd", "permutation_p",
                              "cap_autism_samples", "cap_control_samples",
+                             "min_autism_samples", "min_control_samples",
+                             "min_prevalence_pct", "max_prevalence_pct",
                              "pct_autism_only", "asymmetry_binomial_p"],
                   "value": [len(excl_a), len(excl_c), obs, round(float(perm.mean()), 1),
                             round(float(perm.std()), 1), round(float(p_perm), 4),
-                            cap_a, cap_c, round(100 * len(excl_a) / obs, 1),
+                            cap_a, cap_c, flo_a, flo_c,
+                            100 * MIN_PREV, 100 * MAX_PREV,
+                            round(100 * len(excl_a) / obs, 1),
                             f"{p_asym:.3g}"]}
                  ).to_csv(os.path.join(OUT, "exclusive_summary.csv"), index=False)
 
@@ -154,8 +167,9 @@ def main():
         elif c == 1:
             cell.set_facecolor(C.GROUP_COLORS.get(cells[r - 1][1], "#ffffff"))
             cell.set_alpha(0.25)
-    ax.set_title("Most abundant group-exclusive rare taxa (top 14 per direction)",
-                 fontsize=14, y=1.015)
+    ax.set_title(f"Most abundant group-exclusive taxa at {100*MIN_PREV:.0f}-{100*MAX_PREV:.0f}% "
+                 f"prevalence\n(top 14 per direction; {flo_a}-{cap_a} of 99 children)",
+                 fontsize=13.5, y=1.015)
     fig.tight_layout(); fig.savefig(os.path.join(OUT, "exclusive_table.png"), dpi=300)
     plt.close(fig)
 

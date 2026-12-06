@@ -136,13 +136,18 @@ def main():
         ax1.scatter(cf["log2FoldChange"], range(len(cf)), s=30 + 6 * cf["patric_disease_records"],
                     color=colors, zorder=2)
         labels = [f"{t.split()[0][:14]} {t.split()[1] if len(t.split())>1 else ''}"
+                  f"{(' ' + C.taxon_flag(t)) if C.taxon_flag(t) else ''}"
                   f"  [{d}]" for t, d in zip(cf["query_species"].fillna(cf["taxon"]),
                                              cf["patric_top_disease"])]
         ax1.set_yticks(range(len(cf))); ax1.set_yticklabels(labels, fontsize=10.5)
         ax1.axvline(0, c="k", lw=0.6)
     ax1.set_xlabel("DESeq2 log2 fold change (autism − control)")
-    ax1.set_title(f"PATRIC disease-confirmed pathogens among DESeq2 hits (n={n_conf})\n"
-                  "[top disease]; red ↑autism, blue ↑control; size ∝ disease records", fontsize=13.5)
+    n_oral_conf = int(sum(C.ORAL_MARK in C.taxon_flag(t)
+                          for t in cf["query_species"].fillna(cf["taxon"]))) if len(cf) else 0
+    ax1.set_title(f"PATRIC disease-confirmed species among DESeq2 hits (n={n_conf})\n"
+                  "[top disease]; red ↑autism, blue ↑control; size ∝ disease records\n"
+                  f"{C.ORAL_MARK} oral/upper-respiratory ({n_oral_conf}/{n_conf} of the "
+                  "confirmed set)", fontsize=12.5)
 
     # Panel B: validation outcome of the offline flags
     order = ["PATRIC disease-confirmed", "in PATRIC, no disease record",

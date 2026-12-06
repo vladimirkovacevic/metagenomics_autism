@@ -35,15 +35,34 @@ counts <- as.matrix(read.delim(file.path(PRE, "metagenomics_counts.tsv"),
 filt <- read.delim(file.path(PRE, "metagenomics_filt.tsv"), row.names = 1, check.names = FALSE)
 cov <- read.delim(file.path(PRE, "covariates.tsv"), row.names = 1, check.names = FALSE)
 
-# identical filtered taxon set to the CLR linear model and DESeq2
-counts <- counts[intersect(colnames(filt), rownames(counts)), , drop = FALSE]
+# ANCOM-BC2 gets the FULL count table, not the pre-filtered set.
+#
+# Why: ancombc2 estimates each sample's SAMPLING FRACTION from the features it
+# is handed. Passing a few hundred of 3205 taxa biases that offset, and -- worse -- the
+# prevalence filter removes by construction exactly the taxa that are absent
+# from an entire group, i.e. the STRUCTURAL ZEROS this method was chosen to
+# handle. Pre-filtering explains why the earlier run detected 0 of them while
+# the exclusive-taxa analysis found hundreds.
+#
+# Filtering now happens INSIDE the model via prv_cut, approximating the floor
+# used by the CLR linear model and DESeq2 (see PRV_CUT below). Results are
+# still reported on the shared filtered set for the three-method comparison,
+# but the sampling fraction is estimated on the whole community.
+# Matches mm_preprocess's detection filter (>=10 reads in >=5% of samples) as
+# closely as ancombc2 allows: prv_cut is a plain non-zero prevalence cut, so it
+# applies the 5% side of that filter and not the 10-read side. The shared set
+# used for the three-method comparison below is read from metagenomics_filt.tsv,
+# so it carries the exact filter regardless.
+PRV_CUT <- 0.05    # keep in sync with mm_preprocess.MIN_READ_PREV
+shared <- intersect(colnames(filt), rownames(counts))
 cov <- cov[colnames(counts), ]
 cov$age <- as.numeric(cov$age)
 cov$group <- factor(cov$group, levels = c("control", "autism"))  # +LFC = up in autism
 cov$sex <- factor(cov$sex)
 keep <- !is.na(cov$age) & !is.na(cov$sex) & !is.na(cov$group)
 counts <- counts[, keep]; cov <- cov[keep, ]
-log("ANCOM-BC2 input: %d taxa x %d samples (shared filtered set)", nrow(counts), ncol(counts))
+log("ANCOM-BC2 input: %d taxa x %d samples (FULL table; prv_cut=%.3f inside the model)",
+    nrow(counts), ncol(counts), PRV_CUT)
 
 # A plain counts matrix + meta_data is enough for ancombc2, so neither phyloseq
 # nor TreeSummarizedExperiment has to be installed.
@@ -51,7 +70,7 @@ log("ANCOM-BC2 input: %d taxa x %d samples (shared filtered set)", nrow(counts),
 set.seed(1)
 res <- ancombc2(data = counts, taxa_are_rows = TRUE, meta_data = cov,
                 fix_formula = "age + sex + group", rand_formula = NULL,
-                p_adj_method = "BH", prv_cut = 0, lib_cut = 0,
+                p_adj_method = "BH", prv_cut = PRV_CUT, lib_cut = 0,
                 group = "group", struc_zero = TRUE, neg_lb = FALSE,
                 alpha = 0.05, n_cl = 1, verbose = FALSE,
                 global = FALSE, pairwise = FALSE, dunnet = FALSE, trend = FALSE)
@@ -69,11 +88,26 @@ out <- data.frame(
   passed_ss = if (length(cn("^passed_ss_groupautism$")))
                 r[[cn("^passed_ss_groupautism$")]] else NA)
 out <- out[order(out$qval), ]
+
+# Everything the model tested on the full community (sampling fraction and
+# structural zeros are estimated here).
+write.csv(out, file.path(OUT, "ancombc2_results_full.csv"), row.names = FALSE)
+nz <- if (!is.null(res$zero_ind)) sum(rowSums(res$zero_ind[, -1, drop = FALSE]) > 0) else 0
+log("ANCOM-BC2 (full community): %d taxa tested, %d significant at q<0.05, %d structural zeros",
+    nrow(out), sum(!is.na(out$qval) & out$qval < 0.05), nz)
+
+# For the three-method comparison, restrict to the shared filtered taxon set and
+# recompute BH on that subset, so CLR-LM / DESeq2 / ANCOM-BC2 share an FDR family.
+out <- out[out$taxon %in% shared, ]
+out$qval <- p.adjust(out$pval, method = "BH")
+out <- out[order(out$qval), ]
 write.csv(out, file.path(OUT, "ancombc2_results.csv"), row.names = FALSE)
 
 sig <- out[!is.na(out$qval) & out$qval < 0.05, ]
-nz <- if (!is.null(res$zero_ind)) sum(rowSums(res$zero_ind[, -1, drop = FALSE]) > 0) else 0
-log("ANCOM-BC2: %d taxa significant at q<0.05 (%d structural zeros detected)", nrow(sig), nz)
+log("ANCOM-BC2 (shared set, BH re-applied): %d of %d taxa significant at q<0.05",
+    nrow(sig), nrow(out))
+log("  of those, %d also pass the pseudocount sensitivity check (passed_ss)",
+    sum(sig$passed_ss %in% TRUE))
 if (nrow(sig)) log("top: %s", paste(head(sprintf("%s (LFC=%+.2f, q=%.3g)",
     sig$taxon, sig$lfc, sig$qval), 6), collapse = "; "))
 write.csv(data.frame(n_taxa = nrow(out), n_sig = nrow(sig), n_struct_zero = nz),

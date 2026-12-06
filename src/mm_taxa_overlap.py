@@ -56,7 +56,7 @@ def main():
 
     disp = {}
     for x in Cset + A + Dset + PAPER:
-        disp.setdefault(norm(x), x.replace("_", " "))
+        disp.setdefault(norm(x), C.mark_taxon(x.replace("_", " ")))
     An, Cn, Dn, Bn = ({norm(x) for x in A}, {norm(x) for x in Cset},
                       {norm(x) for x in Dset}, {norm(x) for x in PAPER})
     absent = sorted(Bn - universe)
@@ -68,6 +68,24 @@ def main():
     clr_anc = sorted(An & Dn)
     log.info("CLR-LM=%d ANCOM-BC2=%d DESeq2=%d paper=%d | all4=%d study3=%d CLR∩ANCOM-BC2=%d",
              len(An), len(Dn), len(Cn), len(Bn), len(all4), len(study3), len(clr_anc))
+
+    # Provenance tallies per method, for the figure footer and the caption.
+    def _tally(names):
+        c = sum(1 for x in names if C.CONTAMINANT_MARK in C.taxon_flag(x))
+        o = sum(1 for x in names if C.ORAL_MARK in C.taxon_flag(x))
+        return c, o
+    tally = {"CLR-LM": _tally(A), "ANCOM-BC2": _tally(Dset), "DESeq2": _tally(Cset)}
+    for m, (c, o) in tally.items():
+        log.info("provenance flags, %s: %d contaminant-genus (*), %d oral (**)", m, c, o)
+    pd.DataFrame([{"method": m, "n_sig": n, "n_contaminant_genus": c, "n_oral": o}
+                  for m, n, (c, o) in [("CLR-LM", len(A), tally["CLR-LM"]),
+                                       ("ANCOM-BC2", len(Dset), tally["ANCOM-BC2"]),
+                                       ("DESeq2", len(Cset), tally["DESeq2"])]]).to_csv(
+        os.path.join(OUT, "taxa_provenance_flags.csv"), index=False)
+    tally_txt = "; ".join(f"{m} {c}/{n}" for m, n, c in
+                          [("CLR-LM", len(A), tally["CLR-LM"][0]),
+                           ("ANCOM-BC2", len(Dset), tally["ANCOM-BC2"][0]),
+                           ("DESeq2", len(Cset), tally["DESeq2"][0])])
 
     fig = plt.figure(figsize=(13.5, 6.6))
     axv = fig.add_axes([0.0, 0.0, 0.6, 1.0]); axt = fig.add_axes([0.6, 0.02, 0.4, 0.96]); axt.axis("off")
@@ -94,6 +112,21 @@ def main():
     rows += [("", False, "black"), (f"Chen taxa absent from our data (n={len(absent)}):", True, "grey")]
     for w in textwrap.wrap(", ".join(disp.get(x, x) for x in absent), 46):
         rows.append(("  " + w, False, "grey"))
+    rows += [("", False, "black"), ("PROVENANCE FLAGS", True, "black")]
+    for w in textwrap.wrap(
+            f"{C.CONTAMINANT_MARK} environmental / extraction-kit genus "
+            f"({', '.join(sorted(C.CONTAMINANT_GENERA)).title()}). Bradyrhizobium is a "
+            "classic reagent contaminant (Salter et al. 2014) and appears here as 47 "
+            "congeneric species at 99% prevalence and 2.3e-4 mean abundance. No blank "
+            "controls were sequenced, so these cannot be separated from genuine rare gut "
+            f"members. Contaminant-genus hits per method: {tally_txt}.", 46):
+        rows.append(("  " + w, False, "#8a6d3b"))
+    rows += [("", False, "black")]
+    for w in textwrap.wrap(
+            f"{C.ORAL_MARK} oral / upper-respiratory taxon. These co-occur, so their joint "
+            "enrichment in stool is one observation - an oralisation-of-the-gut pattern - "
+            "rather than many independent gut findings.", 46):
+        rows.append(("  " + w, False, "#31708f"))
 
     y = 0.99
     for text, bold, col in rows:

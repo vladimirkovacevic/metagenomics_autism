@@ -27,7 +27,7 @@ OUT_PDF = os.path.join(C.DATA, "multiomics_report.pdf")
 A4 = (8.27, 11.69)
 
 
-NOTE_SNF = ("FILTER NOTE: this analysis uses the STRICT taxon filter (prevalence >=10%, mean relative abundance >=1e-4; 250 taxa and 441 pathways), not the relaxed 2.5%/1e-5 set of 507 taxa used everywhere else in these reports. SNF builds a sample-by-sample affinity graph, so each extra near-empty taxon adds a mostly-zero dimension to the distance defining that graph. ")
+NOTE_SNF = ("FILTER NOTE: this analysis uses the STRICT taxon filter (prevalence >=10%, mean relative abundance >=1e-4; 250 taxa and 441 pathways), not the detection-filtered set (>=10 reads in >=5% of samples) used everywhere else in these reports. SNF builds a sample-by-sample affinity graph, so each extra near-empty taxon adds a mostly-zero dimension to the distance defining that graph. ")
 
 
 def R(*a):
@@ -217,6 +217,25 @@ def main():
     n_patric_conf = int((patric["patric_status"] == "PATRIC disease-confirmed").sum()) if patric is not None else 0
     n_flag_conf = int(((patric["is_pathogen"]) & (patric["patric_status"] == "PATRIC disease-confirmed")).sum()) if patric is not None else 0
     n_flag_tot = int(patric["is_pathogen"].sum()) if patric is not None else 0
+    # C1/C2: direction and identity of the PATRIC-confirmed set are read off the
+    # table, not hardcoded. An earlier draft asserted "all ↑ASD" (one is ↑control)
+    # and named C. jejuni / E. coli, neither of which is in the confirmed set.
+    _pc = (patric[patric["patric_status"] == "PATRIC disease-confirmed"]
+           if patric is not None else None)
+    n_patric_up = int((_pc["log2FoldChange"] > 0).sum()) if _pc is not None else 0
+    n_patric_dn = int((_pc["log2FoldChange"] < 0).sum()) if _pc is not None else 0
+    patric_dir = (f"{n_patric_up} ↑ASD, {n_patric_dn} ↑control" if n_patric_dn
+                  else f"all {n_patric_up} ↑ASD")
+
+    def _sp_short(name):
+        """'Clostridioides difficile' -> 'C. difficile'."""
+        q = str(name).split()
+        return f"{q[0][0]}. {q[1]}" if len(q) >= 2 else str(name)
+
+    patric_eg = (", ".join(_sp_short(t) for t in _pc.sort_values("padj")["taxon"].head(5))
+                 if _pc is not None and len(_pc) else "")
+    n_patric_oral = (int(sum(C.ORAL_MARK in C.taxon_flag(t) for t in _pc["taxon"]))
+                     if _pc is not None and len(_pc) else 0)
 
     def _agg_txt(df, fmt):
         return "; ".join(fmt(r) for _, r in df.iterrows()) if df is not None else ""
@@ -250,7 +269,7 @@ def main():
             "HEADLINE FINDINGS",
             f"  * Community composition differs by group (PERMANOVA: {perm_txt}) [see mg report]",
             f"  * Differential taxa: CLR-LM {n_sig_taxa} (q<0.05); DESeq2 {n_deseq} "
-            f"(padj<0.05); {n_patric_conf} are PATRIC disease-confirmed pathogens (all ↑ASD)",
+            f"(padj<0.05); {n_patric_conf} are PATRIC disease-confirmed ({patric_dir})",
             f"  * Differential functional pathways (q<0.05, age/sex/depth-adj): {n_sig_path}",
             "      (all archaeal; the taxonomic methanogen signal in functional units)",
             f"  * Clinical variables differing by group (q<0.05): {n_sig_clin}",
@@ -648,8 +667,9 @@ def main():
             f"  * Microbiome composition differs by group (PERMANOVA significant);",
             f"    CLR-LM {n_sig_taxa} and DESeq2 {n_deseq} differential taxa, the latter",
             f"    of which {n_patric_conf} are PATRIC database-confirmed disease-associated",
-            "    pathogens, all enriched in ASD (C. difficile, S. pneumoniae, C. perfringens,",
-            f"    C. jejuni, E. coli). Only {n_flag_conf}/{n_flag_tot} offline genus-flags were PATRIC-confirmed.",
+            f"    species ({patric_dir}; leading by padj: {patric_eg}).",
+            f"    {n_patric_oral} of the {n_patric_conf} are oral/upper-respiratory taxa.",
+            f"    Only {n_flag_conf}/{n_flag_tot} offline genus-flags were PATRIC-confirmed.",
             f"  * Functional pathways: {n_sig_path} at q<0.05, all archaeal/methanogenesis and",
             "    only after depth adjustment - the taxonomy restated, not new signal.",
             "  * Predictive models give modest, concordant accuracy: clinical L1-logistic",
@@ -680,8 +700,8 @@ def main():
             "  * 'Metabolomics' is functional-pathway data, not metabolites.",
             "",
             "RECOMMENDED NEXT STEPS",
-            "  * Confirm the PATRIC-validated pathogens (C. difficile, S. pneumoniae,",
-            "    C. perfringens, S. mutans, B. dentium) by qPCR/culture; collect control",
+            f"  * Confirm the PATRIC-validated species ({patric_eg})",
+            "    by qPCR/culture; collect control",
             "    questionnaires for 3-block integration; verify K19/K23 ages at source.",
         ])
 

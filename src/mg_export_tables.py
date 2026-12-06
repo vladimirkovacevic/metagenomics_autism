@@ -29,7 +29,7 @@ import os
 import pandas as pd
 
 import mm_common as C
-from mm_preprocess import (PREVALENCE as PREV, MIN_MEAN_ABUND as MIN_AB,
+from mm_preprocess import (MIN_READS, MIN_READ_PREV,
                            SNF_PREVALENCE as SNF_PREV, SNF_MIN_MEAN_ABUND as SNF_AB)
 
 log = C.get_logger("export_tables")
@@ -142,8 +142,8 @@ def export_diff():
             "sheet": ["# diff_taxa.xlsx", "# filtering", "# note", "# note", "# note", ""],
             "contents": [
                 "Differential-abundance results, one tool per sheet.",
-                f"All three tools run on an IDENTICAL filtered set: prevalence >={PREV*100:g}% "
-                f"and mean relative abundance >={MIN_AB:g}.",
+                f"All three tools run on an IDENTICAL filtered set: >={MIN_READS} reads in "
+                f">={MIN_READ_PREV*100:g}% of samples.",
                 "DESeq2 is the most liberal of the three even on identical input; "
                 "negative-binomial models are anti-conservative on sparse counts.",
                 "The cross-method intersection is the robust set, not any single tool.",
@@ -191,7 +191,7 @@ def export_wgcna():
                 f"Signed-hybrid network, biweight midcorrelation, minimum module size 8.",
                 f"FILTER: WGCNA runs on the STRICT taxon set (prevalence >={SNF_PREV*100:g}%, "
                 f"mean relative abundance >={SNF_AB:g}), the same one SNF uses - NOT the "
-                f"relaxed {PREV*100:g}% / {MIN_AB:g} set used for the differential tests in "
+                f"relaxed >={MIN_READS}-reads-in->={MIN_READ_PREV*100:g}% set used for the differential tests in "
                 f"diff_taxa.xlsx. Co-abundance correlations between taxa that are zero in "
                 f">90% of samples are driven by the shared zeros rather than by co-variation.",
                 "Module-trait p-values are per cell; the q sheets carry the BH-FDR "

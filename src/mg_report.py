@@ -20,7 +20,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 import pandas as pd
 
 import mm_common as C
-from mm_preprocess import PREVALENCE as PREV, MIN_MEAN_ABUND as MIN_AB
+from mm_preprocess import MIN_READS, MIN_READ_PREV
 from mm_report import R, read_csv, text_page, figure_page, _wrap
 
 C.set_style()
@@ -56,6 +56,13 @@ def main():
     dva = read_csv(R("metagenomics", "diversity_within", "alpha_associations.csv"))
     devs = read_csv(R("metagenomics", "developmental", "summary.csv"))
     exs = read_csv(R("metagenomics", "exclusive", "exclusive_summary.csv"), index_col=0)
+
+    def _mv(df, key, default=float("nan")):
+        """Scalar from a two-column metric/value summary table."""
+        try:
+            return float(df.iloc[:, 0].loc[key])
+        except Exception:
+            return default
     wct2 = read_csv(R("metagenomics", "wgcna_clusters", "k2_traits.csv"))
 
     n_clr = _n_sig(da_taxa, "qval")
@@ -64,6 +71,23 @@ def main():
     n_int = _n_sig(inter, "q_interaction")
     n_cad = _n_sig(cad, "qval")
     n_taxa_tested = mgf.shape[1]
+    # Depth-vs-richness correlation on the full (unfiltered) taxon table.
+    try:
+        _full = pd.read_csv(os.path.join(C.DATA, "metagenomics.tsv"), sep="\t", index_col=0)
+        _rich = (_full > 0).sum(axis=1).reindex(cov.index)
+        depth_rich_r = float(cov["log_depth"].corr(_rich))
+    except Exception:
+        depth_rich_r = float("nan")
+    # Strict (SNF) filter size, for the "up from N" comparison in the headline.
+    _snf = read_csv(R("preprocessed", "metagenomics_filt_snf.tsv"), sep="\t", index_col=0)
+    n_taxa_snf = _snf.shape[1] if _snf is not None else 250
+    # Three-method consensus size, from the Fig. 4 overlap table.
+    _ov = read_csv(R("metagenomics", "taxa_overlap.csv"))
+    try:
+        _m = _ov.set_index("overlap").loc["study3(CLR∩DESeq2∩ANCOM-BC2)", "members"]
+        n_study3 = 0 if not isinstance(_m, str) or not _m.strip() else len(_m.split(";"))
+    except Exception:
+        n_study3 = 0
     perm_txt = ("; ".join(f"{i} pseudo-F={r.pseudo_F:.2f}, p={r.pval:.3f}"
                           for i, r in perm.iterrows()) if perm is not None else "n/a")
     ng = cov["group"].value_counts().to_dict()
@@ -96,8 +120,8 @@ def main():
             "COHORT",
             f"  {ng.get('autism', 0)} autism, {ng.get('control', 0)} control "
             f"({sum(ng.values())} samples).",
-            f"  {n_taxa_tested} species retained after prevalence (>={PREV*100:g}%) and",
-            f"  abundance (mean rel. abund. >={MIN_AB:g}) filtering.",
+            f"  {n_taxa_tested} species retained by the detection filter: >={MIN_READS} reads",
+            f"  in >={MIN_READ_PREV*100:g}% of samples (>={int(round(MIN_READ_PREV*sum(ng.values())))} of {sum(ng.values())}).",
             "  Age derived as 2024 - birth year; all models adjust for age and sex.",
             "",
             "HEADLINE FINDINGS",
@@ -105,24 +129,32 @@ def main():
             "  * Within-sample (alpha) diversity does not differ.",
             f"  * Differential abundance on an IDENTICAL filtered set of {n_taxa_tested} taxa:",
             f"      CLR linear model {n_clr}, ANCOM-BC2 {n_anc}, DESeq2 {n_deseq} at q<0.05.",
-            f"      Filtering relaxed to prevalence>={PREV*100:g}% / mean>={MIN_AB:g}:",
-            f"      {n_taxa_tested} taxa, up from 250 under the original 10% / 1e-4 floors.",
-            "      The relaxation FOUND signal rather than diluting it - the three-method",
-            "      consensus rose from 3 taxa to 18.",
+            f"      Detection filter >={MIN_READS} reads in >={MIN_READ_PREV*100:g}% of samples:",
+            f"      {n_taxa_tested} taxa, up from {n_taxa_snf} under the original 10% / 1e-4 floors.",
+            f"      the three-method consensus is {n_study3} taxa (Fig. 4).",
             "  * The normal age- and sex-patterning of the gut community is attenuated in",
             "      autism: within controls, age and sex both structure composition and 14 taxa",
             "      differ between the youngest and oldest bands; within autism neither does,",
             "      and no taxon differs in any age contrast (Figs 2 and 11).",
-            "  * Autism samples carry more one-off organisms: 436 autism-exclusive vs 315",
-            "      control-exclusive rare taxa (binomial p=1.2e-5), the same phenomenon as the",
-            "      higher beta-dispersion (Fig. 5).",
+            f"  * Rare one-sided taxa ({_mv(exs,'min_prevalence_pct'):.0f}-"
+            f"{_mv(exs,'max_prevalence_pct'):.0f}% of an arm) exceed chance: "
+            f"{int(_mv(exs,'n_total_observed'))} observed vs",
+            f"      {_mv(exs,'permutation_mean'):.0f} under label shuffling "
+            f"(permutation p={_mv(exs,'permutation_p'):.3f}). But the excess is NOT",
+            f"      autism-specific: {int(_mv(exs,'n_autism_only'))} autism-exclusive vs "
+            f"{int(_mv(exs,'n_control_only'))} control-exclusive",
+            f"      (binomial p={_mv(exs,'asymmetry_binomial_p')}). Rare organisms cluster "
+            "one-sidedly in",
+            "      both groups alike - heterogeneity, not an autism marker (Fig. 5).",
             "      (MaAsLin2 retired: it duplicated the CLR model at r=0.994.)",
             "  * Beta-dispersion differs: ASD microbiomes are significantly MORE variable than",
             "      control, so the PERMANOVA result is not a pure location shift (Fig. 1d).",
             "  * Sequencing depth explains more community variance than diagnosis does, and is",
             "      now a covariate in the CLR models (Fig. 1d).",
-            "  * Methanogen carriage: 34.3% of ASD vs 11.1% of controls, adjusted OR 4.55",
-            "      (p=1.6e-4) — the strongest single association in the study (Fig. 6).",
+            f"  * Methanogen carriage: {_mv(meth,'pct_autism'):.1f}% of ASD vs "
+            f"{_mv(meth,'pct_control'):.1f}% of controls, adjusted OR {_mv(meth,'logistic_OR_autism'):.2f}",
+            f"      (p={_mv(meth,'logistic_p_adj'):.2g}) — the strongest single association "
+            "in the study (Fig. 6).",
             "  * Opportunistic pathogens are enriched in ASD and confirmed against PATRIC.",
             f"  * Group x age-group interaction significant for {n_int} taxa: the ASD effect is",
             "      consistent in direction across development, varying in magnitude.",
@@ -230,7 +262,8 @@ def main():
             (R("metagenomics", "ancombc", "ancombc2_top.png"), "f"),
         ], ncols=2, bottom=0.21, caption=(
             f"Three structurally DIFFERENT methods on the SAME {n_taxa_tested} filtered taxa "
-            "(prevalence >=10%, mean relative abundance >=1e-4), each adjusted for age and sex, "
+            f"(>={MIN_READS} reads in >={MIN_READ_PREV*100:g}% of samples), each adjusted "
+            "for age and sex, "
             "BH-FDR at q<0.05. MaAsLin2 was retired from this comparison: it and the CLR linear "
             "model are both log-ratio models and their coefficients correlated r=0.994, so they "
             "were one method counted twice. ANCOM-BC2 replaces it because it differs in kind — "
@@ -267,23 +300,39 @@ def main():
             "and taxon reclassification (e.g. Prevotella copri -> Segatella copri)."))
 
         # ---------------- group-exclusive rare taxa ---------------- #
-        ex_cap = ("Taxa found in ONE group and never in the other, at <=3% prevalence of that "
-                  "group's samples (i.e. 1-2 of 99 children). Computed on the UNFILTERED "
-                  "3205-taxon table, because these are precisely the taxa the prevalence filter "
-                  "removes by design and no differential method can test. ")
+        ex_cap = ""
         if exs is not None:
             v = exs.iloc[:, 0]
-            ex_cap += (f"The table lists the most abundant exclusive taxa in each direction, "
-                       f"with the number of carrying samples. In total "
-                       f"{v.get('n_autism_only','?')} taxa are autism-exclusive versus "
-                       f"{v.get('n_control_only','?')} control-exclusive (binomial "
-                       f"p={v.get('asymmetry_binomial_p','?')}), the same phenomenon as the "
-                       f"beta-dispersion result in Figure 1. With 99 samples per arm a taxon "
-                       f"carried by ~2% of people lands in one arm by chance most of the time "
-                       f"(label shuffling gives {v.get('permutation_mean','?')} exclusive taxa "
-                       f"against {v.get('n_total_observed','?')} observed, "
-                       f"p={v.get('permutation_p','?')}), so read the list as a hypothesis "
-                       f"pool, never as group-specific markers. Full list: exclusive_taxa.csv.")
+            lo, hi = _mv(exs, "min_autism_samples"), _mv(exs, "cap_autism_samples")
+            ex_cap = (f"Taxa found in ONE group and never in the other, within a prevalence BAND "
+                      f"of {_mv(exs,'min_prevalence_pct'):.0f}-{_mv(exs,'max_prevalence_pct'):.0f}% "
+                      f"of that group's samples ({lo:.0f}-{hi:.0f} of 99 children). Computed on "
+                      f"the UNFILTERED 3205-taxon table, because these are precisely the taxa the "
+                      f"prevalence filter removes by design and no differential method can test. "
+                      f"THE BAND MATTERS. A floor of {lo:.0f} carriers is used instead of "
+                      f"accepting singletons: with 99 per arm, an organism carried by ~2% of "
+                      f"people lands entirely in one arm by chance most of the time, so taxa seen "
+                      f"in 1-2 children are noise by construction. The {_mv(exs,'max_prevalence_pct'):.0f}% "
+                      f"ceiling keeps the set rare enough that the ordinary differential methods "
+                      f"do not apply. ")
+            ex_cap += (f"The table lists the most abundant exclusive taxa in each direction, with "
+                       f"the number of carrying samples. TWO SEPARATE QUESTIONS, WITH OPPOSITE "
+                       f"ANSWERS. (i) Is there an excess of one-sided taxa overall? Yes: "
+                       f"{_mv(exs,'n_total_observed'):.0f} observed against "
+                       f"{_mv(exs,'permutation_mean'):.1f} under label shuffling "
+                       f"(p={_mv(exs,'permutation_p'):.3f}), about {100*(_mv(exs,'n_total_observed')/_mv(exs,'permutation_mean')-1):.0f}% more than chance. (ii) Is "
+                       f"that excess specific to autism? No: {_mv(exs,'n_autism_only'):.0f} "
+                       f"autism-exclusive versus {_mv(exs,'n_control_only'):.0f} control-exclusive, "
+                       f"a {_mv(exs,'pct_autism_only'):.0f}/{100-_mv(exs,'pct_autism_only'):.0f} "
+                       f"split (binomial p={_mv(exs,'asymmetry_binomial_p'):.3f}), i.e. no "
+                       f"asymmetry at all. So rare organisms do cluster one-sidedly more than "
+                       f"chance allows - consistent with the beta-dispersion result in Figure 1 - "
+                       f"but they do so EQUALLY in both groups, which is a statement about "
+                       f"person-to-person heterogeneity, not about autism. NOTE: at the earlier "
+                       f"singleton-inclusive threshold the two answers were reversed (a strong "
+                       f"autism skew, no overall excess); the asymmetry lived entirely in the "
+                       f"1-2-carrier noise. Read the list as a hypothesis pool, never as "
+                       f"group-specific markers. Full list: exclusive_taxa.csv.")
         figure_page(pdf, "Figure 5 | Rare taxa exclusive to one group", [
             (R("metagenomics", "exclusive", "exclusive_table.png"), "a"),
         ], ncols=1, bottom=0.16, caption=ex_cap)
@@ -296,33 +345,118 @@ def main():
                 "taxa recovered by every differential method. ")
         if meth is not None:
             v = meth.iloc[:, 0]
-            mcap += (f"(a) Prevalence by diagnosis, overall and within each developmental band: "
-                     f"{v.get('pct_autism','?')}% of autism samples carry it versus "
-                     f"{v.get('pct_control','?')}% of controls "
-                     f"({v.get('n_carriers','?')}/{v.get('n_total','?')} overall). Adjusted for "
-                     f"age, sex AND sequencing depth, the odds ratio is "
-                     f"{v.get('logistic_OR_autism','?')} (p={v.get('logistic_p_adj','?')}; "
-                     f"unadjusted Fisher p={v.get('fisher_p_unadj','?')}). This is a far "
-                     f"stronger result than testing M. smithii abundance alone, where DESeq2 "
-                     f"gave padj=0.095 — presence/absence of the genus is simply better powered "
-                     f"than the abundance of one species. (b) Aitchison PCoA coloured by "
+            mcap += (f"Carriage is defined in Figure 6b; this page asks what it DOES. "
+                     f"(a) Aitchison PCoA coloured by "
                      f"carriage: carriage is a dominant axis of the ordination "
                      f"(p={v.get('pc1_p','?')} against PC1), and carriers also have higher "
                      f"Shannon diversity (p={v.get('shannon_p','?')}). (c) Taxa tracking "
                      f"carriage after adjusting for group, age, sex and depth: "
                      f"{v.get('n_taxa_carriage_q05','?')} of {n_taxa_tested} at q<0.05 — "
-                     f"carriage restructures a fifth of the community. (d) Group x carriage "
-                     f"interaction: {v.get('n_taxa_interaction_q05','?')} taxa at q<0.05. That "
-                     f"null is informative — the ASD-associated shift is the SAME in carriers "
-                     f"and non-carriers, so carriage and diagnosis are additive, independent "
-                     f"axes rather than one acting through the other. "
+                     f"carriage restructures a fifth of the community. (c) Group x carriage "
+                     f"interaction: only {v.get('n_taxa_interaction_q05','?')} of "
+                     f"{n_taxa_tested} taxa at q<0.05, i.e. effectively null — the "
+                     f"ASD-associated shift is the SAME in carriers and non-carriers, so "
+                     f"carriage and diagnosis are additive, independent axes rather than one "
+                     f"acting through the other. Those few hits are driven by the smallest "
+                     f"cell of the design (14 control carriers) and should not be read as "
+                     f"findings; none of them is differentially abundant by the CLR model. "
                      f"CAVEAT: this hypothesis came from the SNF result in the same dataset, so "
                      f"it is not an independent confirmation; it needs a second cohort.")
-        figure_page(pdf, "Figure 6 | Methanogen carriage as a primary stratifier", [
-            (R("metagenomics", "methanogen", "carriage_prevalence.png"), "a"),
-            (R("metagenomics", "methanogen", "carriage_ordination.png"), "b"),
-            (R("metagenomics", "methanogen", "carriage_taxa.png"), "c"),
-            (R("metagenomics", "methanogen", "carriage_interaction.png"), "d"),
+        # Figure 6: what carriage IS. One page, four panels, no mixed questions.
+        ov = read_csv(R("metagenomics", "methanogen", "carriage_overview.csv"))
+        ab = read_csv(R("metagenomics", "methanogen", "carriage_by_ageband.csv"))
+        ovcap = ("Which Methanobrevibacter strains are in the data, and why they are not ten "
+                 "independent findings. "
+                 "(a1) All ten strains Bracken reports, stacked by diagnosis (blue = autism, "
+                 "orange = control), with the number of children carrying each. Asterisks "
+                 "mark the strains that qualify for the carriage definition of Figure 6b. "
+                 "(a2) The detection filter drawn strain by strain, so it can be applied by "
+                 "eye: a strain is kept if it reaches 10 or more Bracken reads in at least 5% "
+                 "of samples (10 of 198, the red line). Five of the ten clear it. The black "
+                 "outline marks the samples with at least one read; it sits exactly on the "
+                 "filled bar for every strain, meaning a sample either carries no reads of a "
+                 "strain or carries well over ten, so here it is the 5% cut and not the read "
+                 "floor that decides. This filter replaced an earlier pair of floors "
+                 "(prevalence >=2.5% AND mean relative abundance >=1e-5) whose mean-over-all-"
+                 "samples term diluted rare strains by their own zeros and excluded M. sp. "
+                 "YE315 (17.2% prevalence) and M. millerae (15.7%) despite both being well "
+                 "above the prevalence floor; both are now included, which is why five rather "
+                 "than three strains define carriage. "
+                 "Each strain's own split is close to 3:1 toward autism, including the "
+                 "five that no test ever sees. NOTE the bars count strain-by-child observations, "
+                 "not children: a carrier hosts four or five of these strains at once, so the "
+                 "same child appears in several bars. The children themselves are 41 autism "
+                 "and 14 control across all ten strains (40 and 13 under the definition used "
+                 "here). ")
+        ovcap += ("(b) WHY THE STRAINS ARE NOT INDEPENDENT. Each column is one of the 55 "
+                  "children carrying any Methanobrevibacter, each row a strain; a filled cell "
+                  "means that strain was detected in that child. Columns are sorted by how "
+                  "many strains the child carries, most on the left. If the strains were "
+                  "independent the filled cells would scatter across the grid; instead they "
+                  "form a clean staircase. That shape is NESTEDNESS: each rarer strain "
+                  "occupies a SUBSET of the children who carry the commoner ones, rather than "
+                  "picking out different children. Nine of the ten occur only in children who "
+                  "also carry M. smithii, and the two boxed columns are the only exceptions "
+                  "in the whole cohort (M. arboriphilus alone, one autism and one control "
+                  "child). Two consequences follow. First, the carriage variable defined in "
+                  "Figure 6b has exactly the same membership as simply 'carries M. smithii' - "
+                  "the same 53 children, child for child - so carriage can be described either "
+                  "way. Second, the repeated 3:1 skew in panel a is ONE finding seen ten "
+                  "times, not ten findings: these are one organism reported against several "
+                  "reference genomes, since Bracken distributes reads among closely related "
+                  "references. That is the justification for collapsing the genus to a single "
+                  "binary host trait instead of testing ten correlated taxa, and for not "
+                  "reading the five unfiltered strains as independent support.")
+        figure_page(pdf, "Figure 6 | Methanogen strains: inventory and nestedness", [
+            (R("metagenomics", "methanogen", "carriage_overview.png"), ""),
+        ], ncols=1, bottom=0.42, caption=ovcap)
+
+        dcap = ""
+        if meth is not None:
+            v = meth.iloc[:, 0]
+            dcap = (f"How carriage is defined, and how it distributes. "
+                    f"(a) carriage = 1 if the summed relative abundance of all qualifying "
+                    f"Methanobrevibacter strains in that stool sample exceeds 0, else 0 — one "
+                    f"value per child. The bars give the carrier count under each possible "
+                    f"read threshold: 53 whether a strain must reach 50 reads or only 1, and 55 "
+                    f"if all ten strains are admitted regardless of filtering, because the "
+                    f"trace strains only ever appear in children who already carry the abundant "
+                    f"ones (Figure 6, panel b). Loosening the threshold by a factor of fifty "
+                    f"therefore does not add a single carrier, so the pipeline filter (>=10 "
+                    f"reads in >=5% of samples) is used here as is. Carriage is not an artifact "
+                    f"of the filter. "
+                    f"(b) Carriage by diagnosis with exact counts: 40/99 autism versus 13/99 "
+                    f"control. Fisher OR=4.49 (p=2.2e-05); adjusted for age, sex and sequencing "
+                    f"depth, OR={v.get('logistic_OR_autism','?')} "
+                    f"(p={v.get('logistic_p_adj','?')}). This is the strongest single "
+                    f"association in the study, and far stronger than testing M. smithii "
+                    f"abundance alone (DESeq2 padj=0.026): presence/absence of the genus is "
+                    f"better powered than the abundance of one species. ")
+        if ab is not None:
+            parts = "; ".join(f"{r.band} {r.asd_carriers}/{r.asd_n} vs {r.ctrl_carriers}/{r.ctrl_n} "
+                              f"({'p<0.001' if r.fisher_p < 0.001 else 'p=' + format(r.fisher_p, '.3f')})"
+                              for r in ab.itertuples())
+            dcap += (f"(c) Carriage by developmental band, with the carrier count and group size "
+                     f"in every cell: {parts}. Only middle childhood reaches significance on its "
+                     f"own, and the per-band tests are underpowered (n=21-42 per cell) with no "
+                     f"correction across the three bands, so read them as a trajectory rather "
+                     f"than three independent tests. The shape is informative: control carriage "
+                     f"climbs steadily with age, as the literature expects for methanogen "
+                     f"acquisition during childhood, while autism carriage is already high in "
+                     f"the youngest band. The gap is widest at 8-12 and narrows by 13+, which is "
+                     f"consistent with EARLIER acquisition in autism rather than a constant "
+                     f"difference in level. CAVEAT: the carriage hypothesis came from the SNF "
+                     f"split in this same dataset, so this is a well-powered re-test, not "
+                     f"independent replication.")
+        figure_page(pdf, "Figure 6b | Carriage: definition and prevalence", [
+            (R("metagenomics", "methanogen", "carriage_definition.png"), ""),
+        ], ncols=1, bottom=0.40, caption=dcap)
+
+        # Figure 6b keeps the analytic panels that used to crowd Figure 6.
+        figure_page(pdf, "Figure 6c | What carriage does to the community", [
+            (R("metagenomics", "methanogen", "carriage_ordination.png"), "a"),
+            (R("metagenomics", "methanogen", "carriage_taxa.png"), "b"),
+            (R("metagenomics", "methanogen", "carriage_interaction.png"), "c"),
         ], ncols=2, bottom=0.26, caption=mcap)
 
         figure_page(pdf, "Figure 7 | Pathogen validation against PATRIC / BV-BRC", [
@@ -427,7 +561,7 @@ def main():
                     "network so modules are co-abundance groups rather than anti-correlated "
                     "mixtures, and a small minimum module size (8) because there are ~250 taxa "
                     "rather than ~20,000 genes. WGCNA runs on the STRICT taxon filter "
-                    "(prevalence >=10%, mean relative abundance >=1e-4), not the relaxed 2.5% "
+                    "(prevalence >=10%, mean relative abundance >=1e-4), not the detection-filtered "
                     "set used by the differential analyses. ")
 
         def _wg_stats(w):
@@ -490,7 +624,8 @@ def main():
         # ---------------- spectral clustering of WGCNA factors ---------------- #
         wc_cap = ("FILTER NOTE: the modules clustered here come from the WGCNA run on the "
                   "STRICT taxon set (prevalence >=10%, mean relative abundance >=1e-4), while "
-                  "the taxon panel (e) is tested on the full relaxed 507-taxon set. "
+                  f"the taxon panel (e) is tested on the full {n_taxa_tested}-taxon "
+                  f"detection-filtered set. "
                   "Spectral clustering of the ASD samples in WGCNA module-eigentaxa space. "
                   "Each sample's eigentaxa are its coordinates across the co-abundance modules "
                   "of Figure 13, so clustering here groups patients by WHICH co-abundance "
@@ -550,7 +685,8 @@ def main():
             "  * A small, method-robust differential set. On identical filtering the three",
             f"    methods give {n_clr} / {n_anc} / {n_deseq} taxa (CLR-LM / ANCOM-BC2 / DESeq2);",
             f"    the three-way intersection is: {ov_txt or 'see Fig. 4'}.",
-            "  * Methanogen carriage is the headline result: adjusted OR 4.55 for ASD, and it",
+            f"  * Methanogen carriage is the headline result: adjusted OR "
+            f"{_mv(meth,'logistic_OR_autism'):.2f} for ASD, and it",
             "    restructures a fifth of the community, independently of diagnosis (Fig. 6).",
             f"  * Age modulates effect size, not direction ({n_int} interaction taxa), and the",
             "    control-only trajectory shows no dominant developmental confounder.",
@@ -559,18 +695,25 @@ def main():
             "  * DESeq2's hit count is still inflated relative to the other two methods even",
             "    on identical input. Single-method DESeq2 hits should not be reported alone.",
             "  * The PATRIC pathogen panel inherits that liberality: it is a screen.",
-            "  * WGCNA module-trait p-values are not corrected across the module x trait grid.",
+            "  * WGCNA module-trait grids ARE BH-FDR corrected (Figs 12-13), and the",
+            "    ASD-only grid is entirely null: 0 of 161 cells pass. The module membership",
+            "    lists are ordered by uncorrected kME, so read them as descriptive only.",
             "  * The SNF cluster/epilepsy association does NOT survive the filter relaxation:",
             "    43% epilepsy at q=0.009 on 250 taxa became 22% at Fisher p=0.08 on 496. It is",
             "    reported as unconfirmed, and carries no clinical bearing (multiomics report, Fig. 11).",
-            "  * Group-exclusive rare taxa exceed chance by only ~4% in total; no individual",
-            "    taxon on that list should be treated as a group-specific marker.",
+            f"  * Group-exclusive rare taxa DO exceed chance in total "
+            f"(p={_mv(exs,'permutation_p'):.3f}), but show no",
+            f"    autism/control asymmetry ({_mv(exs,'pct_autism_only'):.0f}% autism, binomial "
+            f"p={_mv(exs,'asymmetry_binomial_p')}). The earlier autism",
+            "    skew came entirely from 1-2-carrier taxa, i.e. from sampling noise, and did",
+            "    not survive a 3-carrier floor. No taxon on that list is a group marker.",
             "  * Absence of a developmental signal in autism is not proof of absence of change:",
             "    these are cross-sectional age bands, not longitudinal trajectories.",
             "  * The methanogen hypothesis was generated from the SNF split in THIS dataset, so",
             "    Fig. 6 is a well-powered re-test, not independent replication.",
-            "  * 'Depth' here is total CLASSIFIED reads, which correlates negatively with taxon",
-            "    richness (r=-0.47) and so partly encodes community structure, not just effort.",
+            f"  * 'Depth' here is total CLASSIFIED reads, which correlates with taxon",
+            f"    richness (r={depth_rich_r:+.2f}) and so partly encodes community structure,",
+            "    not just effort.",
             "",
             "KNOWN GAPS (carried over from the pipeline review)",
             "  * The matched-subset sensitivity analysis specified in PLAN_MM.md D3 is still",

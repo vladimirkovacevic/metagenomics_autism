@@ -23,19 +23,40 @@ import mm_common as C
 
 log = C.get_logger("preprocess")
 
-# Relaxed 2026-12: the original 10% / 1e-4 floors left only 250 of 3205 taxa,
-# discarding most of the rarer community; 5% / 1e-5 gave 496 and RAISED the
-# three-method consensus from 3 taxa to 18, so the strict filter had been
-# removing real signal. Prevalence then lowered again to 2.5% (>=5 of 198
-# samples), giving 507.
-# NOTE: at 2.5% the prevalence floor is no longer the binding constraint --
-# MIN_MEAN_ABUND is. Holding prevalence at 2.5% and lowering the abundance
-# floor gives 860 taxa at 1e-6 and 1036 with no floor. Lower MIN_MEAN_ABUND,
-# not PREVALENCE, to widen the set further.
-PREVALENCE = 0.025       # keep features present in >=2.5% of samples (>=5 of 198)
+# ---- taxon filter (metagenomics) ------------------------------------------ #
+# A taxon is kept if it reaches MIN_READS reads in at least MIN_READ_PREV of the
+# samples. This replaced the old "prevalence >=2.5% AND mean relative abundance
+# >=1e-5" pair in 2026-12, after a sensitivity analysis over the (prevalence x
+# abundance) grid showed that pair was mis-specified:
+#
+#   * The two floors were not independent. Of the 2693 taxa it removed, 1050
+#     went on the abundance floor alone and only 4 on the prevalence floor
+#     alone -- PREVALENCE was inert and MIN_MEAN_ABUND was the whole filter.
+#   * MIN_MEAN_ABUND took the mean over ALL samples, so a rare taxon's mean was
+#     diluted by its zeros. Clearing 1e-5 required ~4e-4 abundance (~8000 reads)
+#     in a taxon present in 5 of 198 samples, versus 1e-5 (~200 reads) in a
+#     universal one. It was therefore a prevalence x abundance constraint, i.e.
+#     a second rarity ban, not an abundance floor. M. sp. YE315 (17.2%
+#     prevalence) and M. millerae (15.7%) were excluded by it.
+#   * What it discarded was not noise. Against 50 label permutations the taxa
+#     it dropped were enriched for p<0.05 by 2.5-5.1x, versus 4.3x for the taxa
+#     it kept; the band just below the cut (mean 1e-6..1e-5) was the MOST
+#     enriched of all. Holding the per-taxon test fixed and varying only the
+#     FDR family, widening the set raised the discovery count on the retained
+#     taxa as well (21 -> 30-35 of the same 488), which under BH can only occur
+#     if the added taxa are enriched for true effects.
+#
+# A per-sample read floor fixes the dilution problem: it asks whether the taxon
+# was actually measured in each sample, independently of how rare it is overall.
+# This is the standard edgeR/filterByExpr form. Depth varies 2.7-fold here, so
+# the floor is on reads rather than relative abundance deliberately -- at median
+# depth 10 reads is ~5e-7.
+MIN_READS = 10           # >=10 Bracken reads ...
+MIN_READ_PREV = 0.05     # ... in >=5% of samples (>=10 of 198)
+
+PREVALENCE = 0.025       # PATHWAYS ONLY: keep pathways present in >=2.5% of samples
 SNF_PREVALENCE = 0.10    # SNF only: the original strict floors (see mm_preprocess docstring)
 SNF_MIN_MEAN_ABUND = 1e-4
-MIN_MEAN_ABUND = 1e-5    # metagenomics mean relative-abundance floor
 AGE_FLAG_SAMPLES = ["K19", "K23"]  # birth-year vs Uzrast inconsistency (PLAN_MM.md §0)
 
 
@@ -45,6 +66,16 @@ def filter_compositional(df: pd.DataFrame, prevalence: float, min_mean: float | 
     if min_mean is not None:
         keep &= df.mean(axis=0) >= min_mean
     return df.loc[:, keep]
+
+
+def filter_by_reads(counts: pd.DataFrame, min_reads: int, min_prev: float):
+    """Taxa reaching `min_reads` reads in at least `min_prev` of samples.
+
+    `counts` is taxa x samples (integer Bracken reads). Returns the taxon index.
+    Unlike a mean-abundance floor this is evaluated per sample, so a taxon that
+    is genuinely abundant where it occurs is not penalised for being rare.
+    """
+    return counts.index[(counts >= min_reads).mean(axis=1) >= min_prev]
 
 
 def main():
@@ -93,10 +124,15 @@ def main():
              cov["log_depth"].corr(rich))
 
     # ----- metagenomics (relative abundance / CLR) ------------------------ #
-    mg_filt = filter_compositional(mg, PREVALENCE, MIN_MEAN_ABUND)
+    keep_taxa = set(filter_by_reads(counts, MIN_READS, MIN_READ_PREV))
+    missing = keep_taxa - set(mg.columns)
+    if missing:
+        log.warning("%d taxa pass the read filter but are absent from the relative-abundance "
+                    "matrix and are dropped: %s", len(missing), sorted(missing)[:5])
+    mg_filt = mg[[t for t in mg.columns if t in keep_taxa]]   # keep mg column order
     mg_filt = mg_filt.div(mg_filt.sum(axis=1), axis=0)  # re-close
-    log.info("metagenomics: %d -> %d taxa after prevalence>=%.0f%% & mean>=%.0e",
-             mg.shape[1], mg_filt.shape[1], PREVALENCE * 100, MIN_MEAN_ABUND)
+    log.info("metagenomics: %d -> %d taxa after >=%d reads in >=%.0f%% of samples",
+             mg.shape[1], mg_filt.shape[1], MIN_READS, MIN_READ_PREV * 100)
     mg_clr = C.clr_transform(mg_filt)
     mg_filt.to_csv(os.path.join(C.PRE, "metagenomics_filt.tsv"), sep="\t")
     mg_clr.to_csv(os.path.join(C.PRE, "metagenomics_clr.tsv"), sep="\t")

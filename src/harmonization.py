@@ -65,7 +65,8 @@ OUT_CLINICAL = os.path.join(DATA, "clinical.tsv")
 OUT_CLINICAL_FULL = os.path.join(DATA, "clinical_full.tsv")  # raw SPSS -> TSV
 OUT_REPORT_PDF = os.path.join(DATA, "harmonization_report.pdf")
 
-BRACKEN_FRAC_SUFFIX = ".bracken_frac"
+BRACKEN_NUM_SUFFIX = ".bracken_num"     # integer read counts — the abundance source
+                                        # (.bracken_frac is rounded to 5 dp upstream; unused)
 CLINICAL_ID_COL = "v1"   # Šifra clinical code column in clinical_reduced.xlsx
 METAB_FILE_KIND = "pathabundance"  # which HUMAnN file type feeds metabolomics
 
@@ -152,23 +153,42 @@ def novogen_group(novogen_id: str) -> str:
 def load_metagenomics() -> pd.DataFrame:
     """Parse ``merged_bracken.tsv`` into a samples x taxa relative-abundance matrix.
 
-    Only the ``*.bracken_frac`` columns are used (relative abundance); the
-    ``.bracken_frac`` suffix is stripped to recover the Novogen sample ID. The
-    original column order is preserved and later used as the canonical sample
-    order for all deliverables.
+    Relative abundance is computed from the ``*.bracken_num`` READ COUNTS
+    (count / sample total), NOT from the ``*.bracken_frac`` columns.
+
+    Why: Bracken writes ``bracken_frac`` rounded to 5 decimal places. At the
+    ~2e7 classified reads per sample seen here, 1e-05 is about 200 reads, so
+    every taxon below ~100 reads is written as 0.0 — 268 taxa in sample A1
+    alone have a non-zero count but a frac of exactly zero. Those false zeros
+    propagated into the prevalence filter, observed richness, the CLR
+    pseudocount, methanogen carriage, and the group-exclusive-taxa analysis,
+    where "absent from this group" really meant "under the rounding floor".
+    The counts have no such floor (min non-zero = 10 reads).
+
+    The ``.bracken_num`` suffix is stripped to recover the Novogen sample ID.
+    The original column order is preserved and later used as the canonical
+    sample order for all deliverables.
     """
     log.info("[metagenomics] reading %s", os.path.relpath(BRACKEN_TSV, ROOT))
     df = pd.read_csv(BRACKEN_TSV, sep="\t", low_memory=False)
 
-    frac_cols = [c for c in df.columns if c.endswith(BRACKEN_FRAC_SUFFIX)]
-    sample_ids = [c[: -len(BRACKEN_FRAC_SUFFIX)] for c in frac_cols]
-    log.info("[metagenomics] %d taxa x %d samples", len(df), len(frac_cols))
+    num_cols = [c for c in df.columns if c.endswith(BRACKEN_NUM_SUFFIX)]
+    sample_ids = [c[: -len(BRACKEN_NUM_SUFFIX)] for c in num_cols]
+    log.info("[metagenomics] %d taxa x %d samples", len(df), len(num_cols))
 
-    # taxa names index -> select frac columns -> transpose to samples x taxa
-    mat = df.set_index("name")[frac_cols].T
+    # taxa names index -> select count columns -> transpose to samples x taxa
+    mat = df.set_index("name")[num_cols].T
     mat.index = sample_ids
     mat.index.name = "sample_id"
     mat = mat.astype(float)
+
+    # counts -> relative abundance, at full float precision
+    depth = mat.sum(axis=1)
+    mat = mat.div(depth, axis=0)
+    log.info("[metagenomics] relative abundance from bracken_num; depth median "
+             "%.3g reads (min %.3g, max %.3g); min non-zero abundance %.3e",
+             depth.median(), depth.min(), depth.max(),
+             mat.to_numpy()[mat.to_numpy() > 0].min())
 
     PROV.n_bracken = mat.shape[0]
     PROV.n_taxa = mat.shape[1]
@@ -486,7 +506,7 @@ def build_report(common, mg, mb, clin):
         ax1.set_yticks(range(len(top)))
         ax1.set_yticklabels([t[:40] for t in top.index], fontsize=10.5)
         ax1.set_title("Top 15 taxa by mean relative abundance")
-        ax1.set_xlabel("mean bracken_frac")
+        ax1.set_xlabel("mean relative abundance (from bracken_num)")
 
         # richness: number of detected taxa per sample
         richness = (mg > 0).sum(axis=1)
