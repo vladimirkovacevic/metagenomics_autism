@@ -95,6 +95,9 @@ def main():
     rows += block(f"All 3 methods (CLR∩DESeq2∩ALDEx2, n={len(study3)}):", study3, C.SIG_UP)
     rows += [("", False, "black")]
     rows += block(f"CLR-LM ∩ ALDEx2 (the two CLR models, n={len(clr_anc)}):", clr_anc, C.CAT_PALETTE[0])
+    rows += [("", False, "black")]
+    clr_des = sorted((An & Cn) - Dn)
+    rows += block(f"CLR-LM ∩ DESeq2 only (n={len(clr_des)}):", clr_des, C.CAT_PALETTE[2])
     y = 0.99
     for text, bold, col in rows:
         axt.text(0.0, y, text, transform=axt.transAxes, fontsize=11.4, va="top",
@@ -108,49 +111,62 @@ def main():
     fig.savefig(os.path.join(OUT, "taxa_overlap_venn.png"), dpi=300, bbox_inches="tight")
     plt.close(fig)
 
-    # ---- companion panel: the ALDEx2 hits in full ---- #
-    # ALDEx2 is the calibrated method (0 calls in 3 label permutations, against 3
-    # observed), so its short list is worth stating taxon by taxon rather than
-    # leaving as a count in the Venn.
+    # ---- companion panel: every taxon called by at least TWO methods ---- #
+    # The three methods disagree widely on identical input (158 / 45 / 3), so
+    # cross-method agreement is a stronger filter than any single q-value. All of
+    # these happen to include the CLR linear model, so its coefficient serves as
+    # one common effect scale; the per-method q columns show who called what.
     rel = pd.read_csv(os.path.join(C.PRE, "metagenomics_filt.tsv"), sep="\t", index_col=0)
     cov = pd.read_csv(os.path.join(C.PRE, "covariates.tsv"), sep="\t", index_col=0).loc[rel.index]
     is_asd = cov["group"].astype(str) == "autism"
-    hits = mg[mg["qval"] < 0.05].sort_values("qval")
+    qmap = {"CLR-LM": dict(zip(da.index.map(norm), da["qval"])),
+            "ALDEx2": dict(zip(mg["taxon"].map(norm), mg["qval"])),
+            "DESeq2": dict(zip(de["taxon"].map(norm), de["padj"]))}
+    sets3 = {"CLR-LM": An, "ALDEx2": Dn, "DESeq2": Cn}
+    multi = sorted((An & Cn) | (An & Dn) | (Cn & Dn),
+                   key=lambda k: (-sum(k in v for v in sets3.values()),
+                                  min(qmap[m].get(k, 1.0) for m in sets3)))
+    coef = dict(zip(da.index.map(norm), da["coef_group"]))
     trows = []
-    for r in hits.itertuples():
-        t = r.taxon
-        if t not in rel.columns:
+    for k in multi:
+        name = disp.get(k, k)
+        orig = next((t for t in rel.columns if norm(t) == k), None)
+        if orig is None:
             continue
-        also = [m for m, st in (("CLR-LM", An), ("DESeq2", Cn)) if norm(t) in st]
+        called = [m for m, v in sets3.items() if k in v]
+        c = coef.get(k, float("nan"))
         trows.append([
-            t, f"{r.lfc:+.2f}", f"{r.qval:.3f}",
-            f"{100*(rel[t][is_asd] > 0).mean():.0f}% / {100*(rel[t][~is_asd] > 0).mean():.0f}%",
-            f"{rel[t][is_asd].mean():.1e} / {rel[t][~is_asd].mean():.1e}",
-            "up in autism" if r.lfc > 0 else "up in control",
-            " + ".join(also) if also else "-"])
-    figt = plt.figure(figsize=(13.6, 1.05 + 0.42 * max(len(trows), 1)))
+            name, " + ".join(called), f"{c:+.2f}",
+            *[(f"{qmap[m][k]:.1e}" if k in sets3[m] else "-") for m in ("CLR-LM", "ALDEx2", "DESeq2")],
+            f"{100*(rel[orig][is_asd] > 0).mean():.0f}% / {100*(rel[orig][~is_asd] > 0).mean():.0f}%",
+            f"{rel[orig][is_asd].mean():.1e} / {rel[orig][~is_asd].mean():.1e}",
+            "up in autism" if c > 0 else "up in control"])
+    figt = plt.figure(figsize=(14.6, 0.95 + 0.33 * max(len(trows), 1)))
     axt2 = figt.add_axes([0.0, 0.0, 1.0, 1.0]); axt2.axis("off")
-    hdr = ["taxon", "ALDEx2 est.", "q", "prevalence\nASD / control",
-           "mean abundance\nASD / control", "direction", "also called by"]
-    w = [0.265, 0.095, 0.075, 0.135, 0.185, 0.125, 0.12]
-    xs = np.cumsum([0.012] + w[:-1])
-    yv = 0.88
+    hdr = ["taxon", "called by", "CLR coef.", "q CLR-LM", "q ALDEx2", "q DESeq2",
+           "prevalence\nASD / control", "mean abundance\nASD / control", "direction"]
+    w = [0.235, 0.155, 0.075, 0.075, 0.075, 0.075, 0.105, 0.125, 0.09]
+    xs = np.cumsum([0.008] + w[:-1])
+    hrow = 0.33 / (0.95 + 0.33 * max(len(trows), 1))     # one text row, in axes units
+    yv = 1.0 - 0.55 * hrow
     for x, h in zip(xs, hdr):
-        axt2.text(x, yv, h, transform=axt2.transAxes, fontsize=11.0,
+        axt2.text(x, yv, h, transform=axt2.transAxes, fontsize=10.2,
                   fontweight="bold", va="top")
-    axt2.plot([0.012, sum(w)], [yv - 0.165] * 2, transform=axt2.transAxes,
+    axt2.plot([0.008, sum(w)], [yv - 1.05 * hrow] * 2, transform=axt2.transAxes,
               color="#333333", lw=1.1)
-    yv -= 0.255
+    yv -= 1.5 * hrow
     for row in trows:
-        for k, (x, cell) in enumerate(zip(xs, row)):
-            axt2.text(x, yv, cell, transform=axt2.transAxes, fontsize=10.6, va="top",
-                      fontstyle="italic" if k == 0 else "normal",
-                      color=(C.SIG_UP if "autism" in cell else C.SIG_DOWN) if k == 5 else "black",
-                      fontweight="bold" if k == 5 else "normal")
-        yv -= 0.145
+        n_called = row[1].count("+") + 1
+        for kk, (x, cell) in enumerate(zip(xs, row)):
+            axt2.text(x, yv, cell, transform=axt2.transAxes, fontsize=9.8, va="top",
+                      fontstyle="italic" if kk == 0 else "normal",
+                      color=(C.SIG_UP if "autism" in cell else C.SIG_DOWN) if kk == 8 else "black",
+                      fontweight="bold" if (kk == 8 or (kk == 1 and n_called == 3)) else "normal")
+        yv -= hrow
     figt.savefig(os.path.join(OUT, "aldex2_hits_table.png"), dpi=300, bbox_inches="tight")
     plt.close(figt)
-    log.info("ALDEx2 hits table (%d taxa) -> aldex2_hits_table.png", len(trows))
+    log.info("multi-method table: %d taxa called by >=2 methods -> aldex2_hits_table.png",
+             len(trows))
     log.info("3-method taxa overlap figure written -> %s", os.path.relpath(OUT, C.ROOT))
 
 
