@@ -126,6 +126,9 @@ def export_diff():
         n_union = _sheet(xl, "Union_significant", union)
         n_two = _sheet(xl, "Two_or_more_methods",
                        union[union["n_methods"] >= 2] if union is not None else None)
+        n_ann = _sheet(xl, "Taxa_annotation", pd.DataFrame(
+            C.TAXA_ANNOTATION, columns=["functional_group", "taxon", "description",
+                                        "asd_literature"]))
         if union is not None:
             nm = union["n_methods"].value_counts().to_dict()
             log.info("union of significant taxa: %d (3 methods: %d, 2: %d, 1: %d); "
@@ -139,6 +142,12 @@ def export_diff():
             ("CLR_LM_significant", f"{s_clr} taxa at q<0.05"),
             ("DESeq2_significant", f"{s_des} taxa at padj<0.05"),
             ("ALDEx2_significant", f"{s_anc} taxa at BH q<0.05"),
+            ("Taxa_annotation",
+             f"{n_ann} literature annotations for the taxa shared by the CLR linear model and "
+             f"DESeq2, grouped by function. The asd_literature column records what is and is NOT "
+             f"published: none of the 14 has a species-level autism association, and the "
+             f"genus-level claims that exist are either contradictory or point the other way. "
+             f"Provenance and plausible function only - not independent support."),
             ("Two_or_more_methods",
              f"{n_two} taxa called by AT LEAST TWO of the three methods - the same columns as "
              f"Union_significant, restricted to the cross-method agreement tier. This is the "

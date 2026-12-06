@@ -485,3 +485,92 @@ def mark_taxon(name, sep=" ") -> str:
     'Bradyrhizobium elkanii *' / 'Streptococcus mutans **'."""
     f = taxon_flag(name)
     return f"{name}{sep}{f}" if f else str(name)
+
+
+# --------------------------------------------------------------------------- #
+# Literature annotation for the taxa called by two or more differential methods
+#
+# Compiled 2026-12 from targeted searches of each species name. THE HEADLINE
+# RESULT OF THAT SEARCH IS NEGATIVE: none of these 14 has a published
+# species-level association with autism. The ASD microbiome literature operates
+# at genus level at best, and where a genus-level claim exists it is either
+# contradictory (Flavonifractor) or points the OPPOSITE way to what is seen here
+# (Prevotella). Nothing below should be read as independent support; it is
+# provenance and plausible function, so each hit can be judged on what the
+# organism actually is.
+#
+# `group` collects taxa by shared function; `note` is 2-3 sentences; `lit` is
+# what the literature does and does not say about ASD.
+TAXA_ANNOTATION = [
+    ("Oral taxa", "Prevotella denticola",
+     "Oral species of the Prevotella oral clade, routinely recovered from dental plaque and "
+     "periodontal pockets. Detected in 44% of autism vs 29% of control samples here.",
+     "No species-level ASD report. Genus-level studies describe Prevotella as REDUCED in autism, "
+     "but those concern gut-resident Prevotella/Segatella, not oral species, so they neither "
+     "support nor contradict this."),
+    ("Oral taxa", "Prevotella dentalis",
+     "Oral species described from dental and endodontic infections. 31% vs 20% prevalence here.",
+     "No species-level ASD report."),
+    ("Oral taxa", "Prevotella sp. oral taxon 475",
+     "'Oral taxon' is a Human Oral Microbiome Database designation: a species characterised only "
+     "from the oral cavity and not formally named. 25% vs 7% prevalence here.",
+     "No ASD report; the organism has essentially no literature beyond its HOMD entry."),
+    ("Oral taxa", "Prevotella sp. E15-22",
+     "Unclassified Prevotella isolate. The name does not place it in the oral or the gut clade, "
+     "so its provenance is unresolved. 16% vs 3% prevalence - the largest prevalence ratio in "
+     "this set.",
+     "No ASD report."),
+    ("Butyrate / SCFA producers", "Eubacterium callanderi",
+     "Methanol-dependent acetogen: strain KIST612 converts methanol to acetate and butyrate via "
+     "the Wood-Ljungdahl pathway and reverse beta-oxidation. Studied mainly as a biotechnology "
+     "chassis for butyrate production rather than as a gut resident.",
+     "No ASD report, and no strong evidence it is a normal gut coloniser."),
+    ("Butyrate / SCFA producers", "Flintibacter sp. KGMB00164",
+     "Oscillospiraceae genus named after Harry Flint for his work on gut butyrate producers; the "
+     "defining trait of the genus is butyrate production (type species F. butyricus, 2016).",
+     "No ASD report at species or genus level."),
+    ("Butyrate / SCFA producers", "Pseudoflavonifractor gallinarum",
+     "Oscillospiraceae, the sister genus to Flavonifractor, formed when Bacteroides capillosus "
+     "was reclassified. Presumed butyrate producer by family placement.",
+     "No Pseudoflavonifractor ASD report. Flavonifractor genus reports exist but contradict each "
+     "other, raised in some ASD cohorts and lowered in others, so the genus gives no direction."),
+    ("Butyrate / SCFA producers", "Leptogranulimonas caecicola",
+     "Atopobiaceae, described in 2022 from the caecum of a diabetic mouse. Strictly anaerobic; "
+     "ferments to lactate, formate, butyrate and hydrogen.",
+     "No ASD report; described too recently and known only from mouse gut."),
+    ("Hydrogen / methane axis", "Methanobrevibacter sp. YE315",
+     "Archaeal methanogen and one of the five strains that define methanogen carriage in this "
+     "study (Figs 6, 6b). 25% vs 9% prevalence. It is one of the two strains the previous "
+     "mean-abundance filter wrongly excluded.",
+     "Not an independent finding: it is part of the carriage signal already reported here, and "
+     "should be counted once, not twice."),
+    ("Plant-polysaccharide degraders", "Clostridium manihotivorum",
+     "Described in 2020 from soil at a cassava-pulp landfill. Its genome encodes amylolytic, "
+     "hemicellulolytic, cellulolytic and pectinolytic enzymes, i.e. a plant-fibre degrader of "
+     "environmental origin.",
+     "No ASD report. Environmental/dietary provenance makes exposure a plausible alternative to "
+     "gut colonisation."),
+    ("Plant-polysaccharide degraders", "Clostridium sp. DL-VIII",
+     "Unclassified Clostridium isolate with no species description, so nothing can be said about "
+     "its function beyond the genus.",
+     "No ASD report. Clostridium is the most frequently implicated genus in the ASD literature, "
+     "but that is a genus of enormous breadth and says nothing about this isolate."),
+    ("Environmental / food-associated", "Reyranella sp.",
+     "Alphaproteobacterial genus of SOIL AND FRESHWATER; the type species was recovered from "
+     "river water by amoeba co-culture, and named species come from forest soil, agricultural "
+     "soil, freshwater and bamboo litter. There is no established human gut niche.",
+     "No ASD report. TREAT WITH CAUTION: this is the same character of organism as the reagent "
+     "genera removed in Figure S1c. It is not on Salter's list, so it survived that filter, but "
+     "an environmental alphaproteobacterium in stool is more likely contamination or exposure "
+     "than a gut member."),
+    ("Environmental / food-associated", "Haloimpatiens sp. FM7315",
+     "Clostridiaceae genus described in 2016 from paper-mill wastewater. A later species of the "
+     "genus was isolated from infant stool, so gut residence is possible but not established for "
+     "this isolate.",
+     "No ASD report."),
+    ("Environmental / food-associated", "Enterococcus saigonensis",
+     "Described in 2016 from retail chicken meat and liver in Vietnam, and vancomycin-resistant. "
+     "A food-associated enterococcus rather than a characterised gut commensal.",
+     "No ASD report. Detection may reflect diet; Enterococcus as a genus has no consistent ASD "
+     "direction."),
+]

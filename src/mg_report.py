@@ -384,6 +384,46 @@ def main():
             "be presented as support. Its depletion in autism here is a new observation needing "
             "replication."))
 
+        # ---------------- annotation of the 14 two-method taxa ---------------- #
+        import textwrap as _tw
+        ann = ["",
+               "The 14 taxa shared by the CLR linear model and DESeq2 (Figure 4b), grouped by",
+               "function. ALL 14 ARE RAISED IN AUTISM; none is raised in control.", "",
+               "THE LITERATURE SEARCH IS NEGATIVE. Each species name was searched individually.",
+               "NONE of the 14 has a published species-level association with autism. The ASD",
+               "microbiome literature works at genus level at best, and where a genus claim does",
+               "exist it is either contradictory (Flavonifractor: up in some cohorts, down in",
+               "others) or points the OPPOSITE way to what is seen here (Prevotella is reported",
+               "REDUCED in autism, though those reports concern gut-resident Prevotella/Segatella",
+               "rather than the oral species found here). Nothing below is independent support;",
+               "it is provenance and plausible function, so each hit can be judged on what the",
+               "organism actually is.", ""]
+        _last = None
+        for grp, tax, note, lit in C.TAXA_ANNOTATION:
+            if grp != _last:
+                n = sum(1 for r in C.TAXA_ANNOTATION if r[0] == grp)
+                ann += ["", f"== {grp.upper()}  ({n}) ==".ljust(78, "="), ""]
+                _last = grp
+            ann.append(f"  {tax}")
+            for w in _tw.wrap(note, 88):
+                ann.append(f"      {w}")
+            for w in _tw.wrap("ASD literature: " + lit, 88):
+                ann.append(f"      {w}")
+            ann.append("")
+        ann += ["", "=" * 78, "",
+                "TWO THINGS TO TAKE FROM THIS TABLE.", "",
+                "  1. Reyranella sp. should probably not be here. It is a soil and freshwater",
+                "     alphaproteobacterium with no human gut niche - the same character of",
+                "     organism as the reagent genera removed in Figure S1c. It is absent from",
+                "     Salter's Table 1, which is why it survived that filter, not because it is",
+                "     a credible gut finding.", "",
+                "  2. Four of the 14 are ORAL Prevotella species, all raised in autism. That is",
+                "     consistent with the oral-translocation pattern seen in the DESeq2 set, and",
+                "     it is the only coherent biological group among the 14. It also means the",
+                "     'Prevotella is reduced in autism' literature must not be cited in support:",
+                "     it describes a different clade moving the other way."]
+        text_page(pdf, "Figure 4c | What the 14 two-method taxa are", ann)
+
         # ---------------- group-exclusive rare taxa ---------------- #
         ex_cap = ""
         if exs is not None:
