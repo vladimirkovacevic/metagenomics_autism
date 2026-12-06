@@ -67,7 +67,13 @@ def main():
 
     n_clr = _n_sig(da_taxa, "qval")
     n_deseq = _n_sig(deseq, "padj")
-    n_anc = _n_sig(anc, "qval")
+    # ANCOM-BC2 significance = q<0.05 AND passed_ss (its own pseudocount
+    # sensitivity check). mg_ancombc.R writes that conjunction as `robust`.
+    if anc is not None and "robust" in anc.columns:
+        n_anc = int(anc["robust"].astype(str).str.upper().isin(["TRUE", "1"]).sum())
+        n_anc_q05 = _n_sig(anc, "qval")
+    else:
+        n_anc = _n_sig(anc, "qval"); n_anc_q05 = n_anc
     n_int = _n_sig(inter, "q_interaction")
     n_cad = _n_sig(cad, "qval")
     n_taxa_tested = mgf.shape[1]
@@ -274,7 +280,8 @@ def main():
             "marks species matching a curated pathogen reference. "
             f"(c,d) CLR linear model (~group+age+sex+log_depth): {n_clr} taxa. Leading hits: "
             f"{top_taxa or 'see table'}. "
-            f"(e,f) ANCOM-BC2 (~age+sex+group): {n_anc} taxa.{nz_txt} "
+            f"(e,f) ANCOM-BC2 (~age+sex+group): {n_anc} taxa robust at q<0.05 AND passed_ss, "
+            f"of {n_anc_q05} reaching q<0.05.{nz_txt} "
             "Note on depth: the CLR model adjusts for it explicitly because the log-ratio "
             "transform does not remove depth-driven detection effects, whereas DESeq2 (size "
             "factors) and ANCOM-BC2 (sampling fraction) correct for it internally — adding it "
@@ -284,20 +291,33 @@ def main():
         ov_txt = ""
         if ov is not None:
             d = dict(zip(ov["overlap"], ov["members"].fillna("")))
-            ov_txt = d.get("study3(CLR∩DESeq2∩MaAsLin2)", "")
-        figure_page(pdf, "Figure 4 | Three-method overlap vs Chen et al.", [
+            ov_txt = d.get("study3(CLR∩DESeq2∩ANCOM-BC2)", "")
+        pf = read_csv(R("metagenomics", "taxa_provenance_flags.csv"))
+        try:
+            cont_txt = "; ".join(f"{r.method} {int(r.n_contaminant_genus)}/{int(r.n_sig)}"
+                                 for r in pf.itertuples())
+        except Exception:
+            cont_txt = "see taxa_provenance_flags.csv"
+        figure_page(pdf, "Figure 4 | Three-method overlap", [
             (R("metagenomics", "taxa_overlap_venn.png"), "a"),
-        ], ncols=1, bottom=0.16, caption=(
-            "Four-set overlap of ASD-associated taxa: our three differential methods (CLR-LM, "
-            "DESeq2, ANCOM-BC2), all on "
-            "identical filtering, plus the 19 species reported by Chen et al. (Cell Rep Med "
-            "2025). Names are normalised (dots/underscores/brackets/'Candidatus'/case) before "
-            "matching; 6 of the 19 Chen species are absent from our dataset and cannot overlap. "
-            f"Taxa recovered by all three of our methods: {ov_txt or 'see table'}. These are the "
-            "most defensible hits in the study — they survive a compositional linear model, a "
-            "count-based negative-binomial model and MaAsLin2 alike. Overlap with Chen remains "
-            "limited, which is expected given cohort, region, sequencing and method differences, "
-            "and taxon reclassification (e.g. Prevotella copri -> Segatella copri)."))
+        ], ncols=1, bottom=0.18, caption=(
+            "Overlap of ASD-associated taxa across the three differential methods (CLR linear "
+            f"model, DESeq2, ANCOM-BC2), all run on the identical {n_taxa_tested}-taxon filtered "
+            "set. Names are normalised (dots/underscores/brackets/'Candidatus'/case) before "
+            "matching, because the R outputs encode them with dots. ANCOM-BC2 is counted at "
+            f"q<0.05 AND passed_ss ({n_anc} taxa); the {n_anc_q05} taxa reaching q<0.05 without "
+            "surviving its pseudocount sensitivity check are treated as non-significant, as "
+            "ANCOM-BC2's own diff_robust column does. "
+            f"Taxa recovered by all three methods: {ov_txt or 'see taxa_overlap.csv'}. These "
+            "survive a compositional linear model, a count-based negative-binomial model and a "
+            "sampling-fraction model alike, so they are the most method-robust hits here. "
+            "CAVEAT: method robustness is not provenance. Hits falling in flagged "
+            f"reagent-contaminant genera, per method: {cont_txt}. No blank controls were "
+            "sequenced, so those cannot be separated from genuine rare gut members by these data. "
+            "The previous version of this figure also plotted the 19 species of Chen et al. (Cell "
+            "Rep Med 2025) as a fourth set; it was removed because a cross-study literature "
+            "overlap is not commensurate with three within-study method overlaps, and 6 of those "
+            "19 were absent from this dataset and could never intersect."))
 
         # ---------------- group-exclusive rare taxa ---------------- #
         ex_cap = ""

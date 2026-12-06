@@ -47,6 +47,9 @@ import pandas as pd
 import pyreadstat
 from matplotlib.backends.backend_pdf import PdfPages
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mm_common as C   # constants only; no import-time side effects
+
 # --------------------------------------------------------------------------- #
 # Paths & configuration
 # --------------------------------------------------------------------------- #
@@ -181,6 +184,13 @@ def load_metagenomics() -> pd.DataFrame:
     mat.index = sample_ids
     mat.index.name = "sample_id"
     mat = mat.astype(float)
+
+    # Drop host / non-microbial reference entries BEFORE closing to relative
+    # abundance, so they are absent from the composition, the depth covariate and
+    # every downstream model (see mm_common.NON_MICROBIAL_TAXA).
+    mat, dropped = C.drop_non_microbial(mat)
+    if dropped:
+        log.info("[metagenomics] dropped %d non-microbial taxa: %s", len(dropped), dropped)
 
     # counts -> relative abundance, at full float precision
     depth = mat.sum(axis=1)

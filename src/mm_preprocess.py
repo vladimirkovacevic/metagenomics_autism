@@ -104,6 +104,10 @@ def main():
     counts.columns = list(mg.index)               # samples in harmonized order
     counts = counts.round().astype(int)
     counts.index.name = "taxon"
+    counts, dropped_nm = C.drop_non_microbial(counts, axis="index")
+    if dropped_nm:
+        log.info("metagenomics counts: dropped %d non-microbial taxa: %s",
+                 len(dropped_nm), dropped_nm)
     counts.to_csv(os.path.join(C.PRE, "metagenomics_counts.tsv"), sep="\t")
     log.info("metagenomics counts (for DESeq2): %d taxa x %d samples", *counts.shape)
 

@@ -100,27 +100,41 @@ log("ANCOM-BC2 (full community): %d taxa tested, %d significant at q<0.05, %d st
 # recompute BH on that subset, so CLR-LM / DESeq2 / ANCOM-BC2 share an FDR family.
 out <- out[out$taxon %in% shared, ]
 out$qval <- p.adjust(out$pval, method = "BH")
+
+# A taxon counts as significant only if it ALSO passes ancombc2's own
+# pseudocount sensitivity check. ancombc2 computes passed_ss by refitting with a
+# range of pseudocounts and asking whether the call survives; its own
+# documentation says taxa failing it "will be treated as non-significant in the
+# diff_robust column". On this dataset the distinction is not cosmetic -- 521
+# taxa reach q<0.05 but only 34 of them are robust, so reporting the raw q-value
+# count would overstate the result roughly fifteen-fold. `robust` is written to
+# the CSV and is the column every downstream consumer filters on.
+out$robust <- !is.na(out$qval) & out$qval < 0.05 & out$passed_ss %in% TRUE
 out <- out[order(out$qval), ]
 write.csv(out, file.path(OUT, "ancombc2_results.csv"), row.names = FALSE)
 
-sig <- out[!is.na(out$qval) & out$qval < 0.05, ]
-log("ANCOM-BC2 (shared set, BH re-applied): %d of %d taxa significant at q<0.05",
-    nrow(sig), nrow(out))
-log("  of those, %d also pass the pseudocount sensitivity check (passed_ss)",
-    sum(sig$passed_ss %in% TRUE))
+nq   <- sum(!is.na(out$qval) & out$qval < 0.05)
+sig  <- out[out$robust, ]
+log("ANCOM-BC2 (shared set, BH re-applied): %d of %d taxa at q<0.05, of which %d also pass",
+    nq, nrow(out), nrow(sig))
+log("  the pseudocount sensitivity check (passed_ss). REPORTING THE %d ROBUST TAXA;",
+    nrow(sig))
+log("  the %d that fail passed_ss are treated as non-significant.", nq - nrow(sig))
 if (nrow(sig)) log("top: %s", paste(head(sprintf("%s (LFC=%+.2f, q=%.3g)",
     sig$taxon, sig$lfc, sig$qval), 6), collapse = "; "))
-write.csv(data.frame(n_taxa = nrow(out), n_sig = nrow(sig), n_struct_zero = nz),
+write.csv(data.frame(n_taxa = nrow(out), n_sig = nrow(sig), n_q05 = nq,
+                     n_failed_ss = nq - nrow(sig), n_struct_zero = nz),
           file.path(OUT, "ancombc2_summary.csv"), row.names = FALSE)
 
 # ---- volcano ---- #
 png(file.path(OUT, "ancombc2_volcano.png"), width = 1.765*(1200), height = 1.765*(1000), res = 300)
 par(mar = c(4.2, 4.2, 3, 1))
-vcol <- ifelse(is.na(out$qval) | out$qval >= 0.05, "#B0B0B0",
+vcol <- ifelse(!out$robust, "#B0B0B0",
                ifelse(out$lfc > 0, "#d7191c", "#2c7bb6"))
 plot(out$lfc, -log10(out$pval), pch = 16, cex = 1.01, col = vcol,
      xlab = "ANCOM-BC2 log fold change (autism vs control)", ylab = expression(-log[10](p)),
-     main = sprintf("ANCOM-BC2 volcano (%d taxa, %d at q<0.05)", nrow(out), nrow(sig)))
+     main = sprintf("ANCOM-BC2 volcano (%d taxa; %d at q<0.05, %d robust)",
+          nrow(out), nq, nrow(sig)))
 abline(v = 0, col = "grey70", lwd = 0.6)
 if (nrow(sig)) abline(h = -log10(max(sig$pval, na.rm = TRUE)), lty = 2, col = "grey50")
 dev.off()
@@ -135,10 +149,10 @@ if (nrow(sig) > 0) {
   barplot(tt$lfc, horiz = TRUE, names.arg = substr(tt$taxon, 1, 34), las = 1,
           col = ifelse(tt$lfc > 0, "#d7191c", "#2c7bb6"), cex.names = 1.01,
           xlab = "ANCOM-BC2 log fold change (autism vs control)",
-          main = sprintf("Top ANCOM-BC2 taxa by |LFC| (q<0.05, n=%d)", nrow(sig)))
+          main = sprintf("Top ANCOM-BC2 taxa by |LFC| (q<0.05 AND passed_ss, n=%d)", nrow(sig)))
   abline(v = 0, lwd = 0.6)
 } else {
-  plot.new(); text(0.5, 0.5, "no taxa at q<0.05")
+  plot.new(); text(0.5, 0.5, "no taxa at q<0.05 that also pass passed_ss")
 }
 dev.off()
 log("ANCOM-BC2 complete -> %s", OUT)

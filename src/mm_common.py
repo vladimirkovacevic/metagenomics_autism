@@ -335,6 +335,26 @@ def classify_clinical_columns(clinical: pd.DataFrame):
 # species, 2.3e-4 total mean relative abundance, 99% prevalence. There are no
 # blank/negative controls in this study, so these taxa cannot be distinguished
 # from genuine low-abundance gut members here -- hence a flag, not a filter.
+# Non-microbial entries in the Bracken/Kraken2 reference that are not members of
+# the gut community and must not sit in a compositional table: host reads, and
+# host-genome-derived sequences in the database. They are dropped at
+# harmonization so they never enter the relative-abundance matrix, the
+# sequencing-depth covariate, the CLR denominator or any FDR family.
+# Homo sapiens carried 9,566 reads across 120 of 198 samples (0.000% of all
+# classified reads) yet passed the taxon filter and was called differentially
+# abundant by DESeq2 (padj=0.024, "up in autism") -- host DNA reported as a gut
+# species. Its abundance tracks host-DNA carryover and inversely tracks microbial
+# biomass, which is a technical axis, not biology.
+NON_MICROBIAL_TAXA = {"Homo sapiens"}
+
+
+def drop_non_microbial(df, axis="columns"):
+    """Remove NON_MICROBIAL_TAXA from a taxa-labelled axis; returns (df, dropped)."""
+    labels = df.columns if axis == "columns" else df.index
+    hit = [t for t in labels if t in NON_MICROBIAL_TAXA]
+    return (df.drop(columns=hit) if axis == "columns" else df.drop(index=hit)), hit
+
+
 CONTAMINANT_GENERA = {
     "bradyrhizobium", "terribium", "microbacterium", "rhizobium",
     "comamonas", "telluria", "sphingomonas", "limnospira",

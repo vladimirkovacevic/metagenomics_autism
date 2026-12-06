@@ -76,15 +76,20 @@ def export_diff():
                        clr[clr["qval"] < 0.05] if clr is not None else None)
         s_des = _sheet(xl, "DESeq2_significant",
                        des[des["padj"] < 0.05] if des is not None else None)
+        # Significance = q<0.05 AND passed_ss (ancombc2's own pseudocount
+        # sensitivity check), written as `robust` by mg_ancombc.R.
         s_anc = _sheet(xl, "ANCOM_BC2_significant",
-                       anc[anc["qval"] < 0.05] if anc is not None else None)
+                       anc[anc["robust"].astype(bool)]
+                       if anc is not None and "robust" in anc.columns
+                       else (anc[anc["qval"] < 0.05] if anc is not None else None))
         rows_readme += [
             ("CLR_LM", f"CLR linear model ~group+age+sex+log_depth; {n_clr} taxa tested"),
             ("DESeq2", f"DESeq2 negative binomial ~age+sex+group; {n_des} taxa tested"),
             ("ANCOM_BC2", f"ANCOM-BC2 ~age+sex+group; {n_anc} taxa tested"),
             ("CLR_LM_significant", f"{s_clr} taxa at q<0.05"),
             ("DESeq2_significant", f"{s_des} taxa at padj<0.05"),
-            ("ANCOM_BC2_significant", f"{s_anc} taxa at q<0.05"),
+            ("ANCOM_BC2_significant", f"{s_anc} taxa at q<0.05 AND passed_ss "
+                                       f"(pseudocount-sensitivity robust)"),
         ]
 
         # ---- the intersections drawn in the overlap figure ---- #

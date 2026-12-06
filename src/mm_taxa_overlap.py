@@ -1,15 +1,19 @@
-"""Overlap of ASD-associated differential taxa: our three methods vs literature.
+"""Overlap of ASD-associated differential taxa across the three methods.
 
-Four-set comparison:
-  A = CLR linear-model significant taxa (age/sex-adjusted, q<0.05)   [this study]
-  D = ANCOM-BC2 significant taxa (q<0.05)                           [this study]
-  C = DESeq2 significant taxa (padj<0.05)                            [this study]
-  B = 19 species reported by Chen et al. (Cell Rep Med 2025),
-      "Integrative multi-omics ... autism spectrum disorder"        [literature]
+Three-set comparison, all on the SAME filtered taxon set:
+  A = CLR linear-model significant taxa (age/sex/depth-adjusted, q<0.05)
+  D = ANCOM-BC2 significant taxa (q<0.05 AND passed_ss, i.e. diff_robust)
+  C = DESeq2 significant taxa (padj<0.05)
+
+The comparison against the 19 species of Chen et al. (Cell Rep Med 2025) was
+removed: it set a cross-study literature overlap beside three within-study
+method overlaps in one diagram, which invited reading the four regions as
+comparable when they are not. Six of those 19 species were absent from this
+dataset and could never overlap at all.
 
 Species names normalised (dots/underscores/brackets/"Candidatus"/case) before
 matching — the R outputs encode names with dots, so this matters. Produces a
-Nature-style 4-set Venn with a side panel naming the key intersections.
+3-set Venn with a side panel naming the intersections.
 Output -> results/metagenomics/.
 """
 from __future__ import annotations
@@ -29,14 +33,6 @@ C.set_style()
 log = C.get_logger("taxa_overlap")
 OUT = os.path.join(C.RESULTS, "metagenomics")
 
-PAPER = ["Streptococcus_parasanguinis", "Phocaeicola_plebeius", "Alistipes_putredinis",
-         "Prevotella_copri", "Anaerobutyricum_soehngenii", "Phocaeicola_coprocola",
-         "Parabacteroides_merdae", "Bacteroides_faecis", "Clostridium_butyricum",
-         "Veillonella_rogosae", "Alistipes_communis", "TM7_phylum_sp_oral_taxon_352",
-         "Blautia_producta", "Klebsiella_pneumoniae", "Phocaeicola_massiliensis",
-         "Barnesiella_intestinihominis", "Paraprevotella_clara", "Phocaeicola_coprophilus",
-         "Klebsiella_quasipneumoniae"]
-
 
 def norm(n):
     n = re.sub(r"[\[\]]", "", str(n)).strip().lower()
@@ -51,23 +47,22 @@ def main():
     de = pd.read_csv(os.path.join(OUT, "deseq2_results.csv"))
     Cset = de[de["padj"] < 0.05]["taxon"].tolist()
     mg = pd.read_csv(os.path.join(OUT, "ancombc", "ancombc2_results.csv"))
-    Dset = mg[mg["qval"] < 0.05]["taxon"].tolist()
-    universe = set(norm(x) for x in de["taxon"])
+    # `robust` = q<0.05 AND passed_ss (ancombc2's pseudocount sensitivity check).
+    # Taxa failing passed_ss are non-significant by the method's own definition.
+    Dcol = "robust" if "robust" in mg.columns else None
+    Dset = (mg[mg[Dcol].astype(bool)] if Dcol else mg[mg["qval"] < 0.05])["taxon"].tolist()
 
     disp = {}
-    for x in Cset + A + Dset + PAPER:
+    for x in Cset + A + Dset:
         disp.setdefault(norm(x), C.mark_taxon(x.replace("_", " ")))
-    An, Cn, Dn, Bn = ({norm(x) for x in A}, {norm(x) for x in Cset},
-                      {norm(x) for x in Dset}, {norm(x) for x in PAPER})
-    absent = sorted(Bn - universe)
+    An, Cn, Dn = ({norm(x) for x in A}, {norm(x) for x in Cset}, {norm(x) for x in Dset})
 
     sets = {f"CLR-LM ({len(An)})": An, f"ANCOM-BC2 ({len(Dn)})": Dn,
-            f"DESeq2 ({len(Cn)})": Cn, f"Chen et al. ({len(Bn)})": Bn}
-    all4 = sorted(An & Cn & Dn & Bn)
+            f"DESeq2 ({len(Cn)})": Cn}
     study3 = sorted(An & Cn & Dn)
     clr_anc = sorted(An & Dn)
-    log.info("CLR-LM=%d ANCOM-BC2=%d DESeq2=%d paper=%d | all4=%d study3=%d CLR∩ANCOM-BC2=%d",
-             len(An), len(Dn), len(Cn), len(Bn), len(all4), len(study3), len(clr_anc))
+    log.info("CLR-LM=%d ANCOM-BC2=%d DESeq2=%d | study3=%d CLR∩ANCOM-BC2=%d",
+             len(An), len(Dn), len(Cn), len(study3), len(clr_anc))
 
     # Provenance tallies per method, for the figure footer and the caption.
     def _tally(names):
@@ -89,9 +84,9 @@ def main():
 
     fig = plt.figure(figsize=(13.5, 6.6))
     axv = fig.add_axes([0.0, 0.0, 0.6, 1.0]); axt = fig.add_axes([0.6, 0.02, 0.4, 0.96]); axt.axis("off")
-    venn(sets, ax=axv, cmap=[C.CAT_PALETTE[0], C.CAT_PALETTE[1], C.CAT_PALETTE[2], C.CAT_PALETTE[3]],
+    venn(sets, ax=axv, cmap=[C.CAT_PALETTE[0], C.CAT_PALETTE[1], C.CAT_PALETTE[2]],
          fontsize=12, legend_loc="upper left")
-    axv.set_title("Overlap of ASD differential taxa: 3 methods vs Chen et al.",
+    axv.set_title("Overlap of ASD differential taxa across the three methods",
                   fontsize=18, fontweight="bold")
 
     def block(title, items, col):
@@ -100,18 +95,9 @@ def main():
         return out
     import textwrap
     rows = []
-    rows += block(f"All four sets (n={len(all4)}):", all4, C.SIG_UP)
-    rows += [("", False, "black")]
-    rows += block(f"All 3 study methods (CLR∩DESeq2∩ANCOM-BC2, n={len(study3)}):", study3, C.CAT_PALETTE[2])
+    rows += block(f"All 3 methods (CLR∩DESeq2∩ANCOM-BC2, n={len(study3)}):", study3, C.SIG_UP)
     rows += [("", False, "black")]
     rows += block(f"CLR-LM ∩ ANCOM-BC2 (the two LMs, n={len(clr_anc)}):", clr_anc, C.CAT_PALETTE[0])
-    rows += [("", False, "black")]
-    rows += block(f"CLR-LM ∩ Chen (n={len(An & Bn)}):", sorted(An & Bn), C.CAT_PALETTE[3])
-    rows += block(f"DESeq2 ∩ Chen (n={len(Cn & Bn)}):", sorted(Cn & Bn), C.CAT_PALETTE[3])
-    rows += block(f"ANCOM-BC2 ∩ Chen (n={len(Dn & Bn)}):", sorted(Dn & Bn), C.CAT_PALETTE[3])
-    rows += [("", False, "black"), (f"Chen taxa absent from our data (n={len(absent)}):", True, "grey")]
-    for w in textwrap.wrap(", ".join(disp.get(x, x) for x in absent), 46):
-        rows.append(("  " + w, False, "grey"))
     rows += [("", False, "black"), ("PROVENANCE FLAGS", True, "black")]
     for w in textwrap.wrap(
             f"{C.CONTAMINANT_MARK} environmental / extraction-kit genus "
@@ -134,15 +120,13 @@ def main():
                  fontweight="bold" if bold else "normal", color=col,
                  fontstyle="italic" if text.strip().startswith("•") else "normal")
         y -= 0.028
-    pd.DataFrame({"overlap": ["all4", "study3(CLR∩DESeq2∩ANCOM-BC2)", "CLR∩ANCOM-BC2",
-                              "CLR∩Chen", "DESeq2∩Chen", "ANCOM-BC2∩Chen", "Chen_absent"],
-                  "members": ["; ".join(disp.get(x, x) for x in s) for s in
-                              [all4, study3, clr_anc, sorted(An & Bn), sorted(Cn & Bn),
-                               sorted(Dn & Bn), absent]]}).to_csv(
+    pd.DataFrame({"overlap": ["study3(CLR∩DESeq2∩ANCOM-BC2)", "CLR∩ANCOM-BC2"],
+                  "members": ["; ".join(disp.get(x, x) for x in s)
+                              for s in [study3, clr_anc]]}).to_csv(
         os.path.join(OUT, "taxa_overlap.csv"), index=False)
     fig.savefig(os.path.join(OUT, "taxa_overlap_venn.png"), dpi=300, bbox_inches="tight")
     plt.close(fig)
-    log.info("4-set taxa overlap figure written -> %s", os.path.relpath(OUT, C.ROOT))
+    log.info("3-method taxa overlap figure written -> %s", os.path.relpath(OUT, C.ROOT))
 
 
 if __name__ == "__main__":
