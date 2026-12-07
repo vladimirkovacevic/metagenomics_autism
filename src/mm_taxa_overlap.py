@@ -23,6 +23,7 @@ import re
 
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -131,11 +132,13 @@ def main():
                                   min(qmap[m].get(k, 1.0) for m in sets3)))
     coef = dict(zip(da.index.map(norm), da["coef_group"]))
     trows = []
+    multi_orig = []          # the same taxa, under their original column names
     for k in multi:
         name = disp.get(k, k)
         orig = next((t for t in rel.columns if norm(t) == k), None)
         if orig is None:
             continue
+        multi_orig.append(orig)
         called = [m for m, v in sets3.items() if k in v]
         c = coef.get(k, float("nan"))
         trows.append([
@@ -170,7 +173,124 @@ def main():
     plt.close(figt)
     log.info("multi-method table: %d taxa called by >=2 methods -> aldex2_hits_table.png",
              len(trows))
+
+    presence_grid(multi_orig, [disp.get(norm(t), t) for t in multi_orig], rel.index, is_asd,
+                  {disp.get(norm(t), t): coef.get(norm(t), float("nan")) for t in multi_orig})
     log.info("3-method taxa overlap figure written -> %s", os.path.relpath(OUT, C.ROOT))
+
+
+def _trunc(cmap, lo=0.30):
+    """Drop the pale end of a sequential colormap so one read is still visible."""
+    return mcolors.LinearSegmentedColormap.from_list(
+        cmap.name + "_t", cmap(np.linspace(lo, 1.0, 256)))
+
+
+def presence_grid(taxa, labels, samples, is_asd, coefs):
+    """Sample-by-sample presence of the multi-method taxa, in Figure 6b's style.
+
+    A q-value says a taxon differs; it does not say whether that rests on a broad
+    shift across the cohort or on a handful of heavy carriers. This draws the raw
+    evidence: one column per child, one row per taxon, shaded by the Bracken read
+    count. Reads, not relative abundance -- the taxon filter is defined on reads
+    and the three methods all counted reads, so shading anything else would put a
+    different quantity beside the q-values it is meant to explain.
+
+    Blue = autism child, orange = control child, grey = taxon absent; the shade
+    is log10(reads) on a scale shared by both colormaps, so a dark blue and a
+    dark orange cell mean the same read count.
+    """
+    cnt = pd.read_csv(os.path.join(C.PRE, "metagenomics_counts.tsv"),
+                      sep="\t", index_col=0).T.reindex(index=samples)
+    M = cnt[taxa].fillna(0.0)
+    pres = M > 0
+    rich = pres.sum(axis=1)
+    # autism block first, then control; within each, the children carrying most
+    # of the panel on the left, so the two blocks can be compared by eye.
+    order = (sorted(M.index[is_asd], key=lambda s: (-rich[s], s))
+             + sorted(M.index[~is_asd], key=lambda s: (-rich[s], s)))
+    n_asd = int(is_asd.sum())
+
+    vals = M.values[M.values > 0]
+    nrm = mcolors.Normalize(vmin=np.log10(vals.min()), vmax=np.log10(vals.max()))
+    cmaps = {True: _trunc(plt.get_cmap("Blues")), False: _trunc(plt.get_cmap("Oranges"))}
+    img = np.tile(np.array(mcolors.to_rgb("#f0f0f0")), (len(taxa), len(order), 1))
+    for j, s in enumerate(order):
+        cm_ = cmaps[bool(is_asd[s])]
+        col = M.loc[s]
+        for i, t in enumerate(taxa):
+            v = col[t]
+            if v > 0:
+                img[i, j] = cm_(nrm(np.log10(v)))[:3]
+
+    # Aspect, not font size, decides how big this renders on the report page:
+    # figure_page preserves it, and a very wide panel comes out short and wastes
+    # the vertical band. Roughly 5:4 fills the page.
+    fig = plt.figure(figsize=(13.0, 10.2))
+    ax = fig.add_axes([0.255, 0.105, 0.565, 0.800])
+    strip = fig.add_axes([0.255, 0.915, 0.565, 0.017])
+    ax.imshow(img, aspect="auto", interpolation="nearest")
+    ax.set_yticks(range(len(taxa)))
+    ax.set_yticklabels(labels, fontsize=10.2, fontstyle="italic")
+    for tick, lab in zip(ax.get_yticklabels(), labels):
+        tick.set_color(C.SIG_UP if coefs.get(lab, 0) > 0 else C.SIG_DOWN)
+    ax.set_xticks([])
+    for i in range(1, len(taxa)):
+        ax.axhline(i - 0.5, color="white", lw=1.2)
+    ax.axvline(n_asd - 0.5, color="#111111", lw=2.0)
+
+    strip.imshow(np.array([[0] * n_asd + [1] * (len(order) - n_asd)]), aspect="auto",
+                 cmap=mcolors.ListedColormap([C.GROUP_COLORS["autism"],
+                                              C.GROUP_COLORS["control"]]),
+                 vmin=0, vmax=1, interpolation="nearest")
+    strip.set_xticks([]); strip.set_yticks([])
+    strip.text(n_asd / 2, 0, f"autism (n={n_asd})", ha="center", va="center",
+               fontsize=10.5, color="white", fontweight="bold")
+    strip.text(n_asd + (len(order) - n_asd) / 2, 0, f"control (n={len(order)-n_asd})",
+               ha="center", va="center", fontsize=10.5, color="white", fontweight="bold")
+
+    # prevalence of each taxon in each group, immediately right of its row
+    for i, t in enumerate(taxa):
+        pa, pc = 100 * pres[t][is_asd].mean(), 100 * pres[t][~is_asd].mean()
+        ax.text(1.008, 1 - (i + 0.5) / len(taxa), f"{pa:.0f}% / {pc:.0f}%",
+                transform=ax.transAxes, va="center", ha="left", fontsize=9.4,
+                family="monospace")
+    ax.text(1.008, 1.012, "prev.\nASD/ctrl", transform=ax.transAxes, va="bottom",
+            ha="left", fontsize=8.8, fontweight="bold")
+
+    for k, (lo_y, grp) in enumerate([(0.545, "autism"), (0.145, "control")]):
+        cax = fig.add_axes([0.925, lo_y, 0.014, 0.32])
+        sm = plt.cm.ScalarMappable(
+            norm=mcolors.LogNorm(vmin=vals.min(), vmax=vals.max()),
+            cmap=cmaps[grp == "autism"])
+        cb = fig.colorbar(sm, cax=cax)
+        cb.ax.tick_params(labelsize=8.5)
+        cb.set_label(f"{grp}: Bracken reads", fontsize=9.2)
+
+    ax.set_xlabel(
+        f"one column per child ({len(order)} total), sorted within each group by how many of "
+        f"the {len(taxa)} taxa are present\n"
+        f"grey = taxon absent  ·  shade = read count (shared log scale)  ·  "
+        f"row label red = up in autism, blue = up in control", fontsize=10.6)
+    ax.set_title(f"Where the {len(taxa)} multi-method taxa actually are, child by child",
+                 loc="left", fontsize=14.5, fontweight="bold", pad=26)
+
+    fig.savefig(os.path.join(OUT, "two_method_presence.png"), dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+    rows = []
+    for t, lab in zip(taxa, labels):
+        p = pres[t]
+        v = M[t][p]
+        rows.append({"taxon": lab, "n_asd": int(p[is_asd].sum()),
+                     "n_control": int(p[~is_asd].sum()),
+                     "prev_asd_pct": round(100 * p[is_asd].mean(), 1),
+                     "prev_control_pct": round(100 * p[~is_asd].mean(), 1),
+                     "median_reads_when_present": float(v.median()) if len(v) else 0.0,
+                     "max_reads": float(M[t].max()),
+                     "direction": "up in autism" if coefs.get(lab, 0) > 0 else "up in control"})
+    pd.DataFrame(rows).to_csv(os.path.join(OUT, "two_method_presence.csv"), index=False)
+    log.info("presence grid: %d taxa x %d samples -> two_method_presence.png",
+             len(taxa), len(order))
 
 
 if __name__ == "__main__":

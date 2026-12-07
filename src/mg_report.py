@@ -47,6 +47,7 @@ def main():
     cap = read_csv(R("metagenomics", "control_age_pairwise.csv"))
     pv = read_csv(R("metagenomics", "pathogen_validation.csv"))
     ov = read_csv(R("metagenomics", "taxa_overlap.csv"))
+    tmp = read_csv(R("metagenomics", "two_method_presence.csv"))
     wsum = read_csv(R("metagenomics", "wgcna", "wgcna_summary.csv"))
     anc = read_csv(R("metagenomics", "aldex2", "aldex2_results.csv"))
     ancs = read_csv(R("metagenomics", "aldex2", "aldex2_summary.csv"))
@@ -192,13 +193,14 @@ def main():
                           f"(p={dpt['p'].iloc[0]:.3f})")
         figure_page(pdf, "Figure 1 | Composition, diversity and beta-dispersion", [
             (R("metagenomics", "alpha_diversity.png"), "a"),
-            (R("metagenomics", "pcoa_BrayCurtis.png"), "b"),
-            (R("metagenomics", "pcoa_Aitchison.png"), "c"),
-            (R("metagenomics", "betadiv", "betadiv.png"), "d"),
-        ], ncols=2, bottom=0.26, caption=(
+            (R("metagenomics", "betadiv", "betadiv.png"), "b"),
+        ], ncols=1, bottom=0.26, caption=(
             "(a) Alpha diversity (Shannon, Simpson, richness) by group, age/sex-adjusted — no "
-            "significant within-sample difference. (b,c) PCoA on Bray-Curtis and Aitchison "
-            f"distances with unadjusted PERMANOVA ({perm_txt}). (d) The same question done "
+            "significant within-sample difference. The two PCoA ordinations that used to sit "
+            f"here have been removed: their unadjusted PERMANOVA ({perm_txt}) is superseded by "
+            "panel b, which asks the same question with the confounders in the model, and a "
+            "two-dimensional projection of an Aitchison distance invites exactly the location "
+            "reading that the dispersion result below forbids. (b) The question done "
             "properly, via vegan: adonis2 with age, sex, sequencing depth and group entered "
             "together (by margin, so each bar is that term's unique contribution), plus "
             "beta-dispersion. TWO THINGS MATTER HERE. First, the group effect survives "
@@ -296,6 +298,42 @@ def main():
             "three is quantified in Figure 4; single-method hits, DESeq2's especially, should "
             "not be reported alone. Note the spread: 158 / 45 / 3 on identical input is itself "
             "a statement about how much of a differential-abundance result is method choice."))
+
+        # ---------------- where the multi-method taxa actually sit ---------------- #
+        pres_txt = ""
+        if tmp is not None and len(tmp):
+            ubi = tmp[(tmp["prev_asd_pct"] >= 90) & (tmp["prev_control_pct"] >= 90)]
+            spars = tmp[(tmp["prev_asd_pct"] < 90) | (tmp["prev_control_pct"] < 90)]
+            big = spars.assign(d=spars["prev_asd_pct"] - spars["prev_control_pct"]) \
+                       .sort_values("d", ascending=False)
+            lead = "; ".join(f"{r.taxon} {r.prev_asd_pct:.0f}% vs {r.prev_control_pct:.0f}%"
+                             for r in big.head(3).itertuples())
+            pres_txt = (
+                f"{len(ubi)} of the {len(tmp)} are in essentially every child in both groups "
+                f"({', '.join(ubi['taxon'].tolist())}), so for those the call is a shift in "
+                f"read depth, not in who carries them — and read depth is the covariate that "
+                f"explains most of the beta-diversity in this cohort (Figure 1b), so these are "
+                f"the weakest members of the set. The other {len(spars)} are presence/absence "
+                f"differences, led by {lead}. ")
+        figure_page(pdf, "Figure 3d | The multi-method taxa, child by child", [
+            (R("metagenomics", "two_method_presence.png"), ""),
+        ], ncols=1, bottom=0.34, caption=(
+            "Presence and read depth of the 17 taxa called by at least two of the three methods "
+            "(Figure 4b), one column per child, drawn in the style of Figure 6 panel b. Blue "
+            "columns are autism, orange are control, grey means the taxon has no reads in that "
+            "child, and the shade is the Bracken read count on a log scale shared by both "
+            "colormaps, so a dark blue and a dark orange cell mean the same count. Children are "
+            "sorted within their group by how many of the 17 they carry. Row labels are red for "
+            "taxa up in autism and blue for taxa up in control; the two percentages at the right "
+            "are prevalence in autism and in control.\n"
+            "\n"
+            "THE POINT OF THE PANEL IS TO SHOW WHAT EACH q-VALUE RESTS ON. A q-value does not "
+            "say whether a taxon differs because the whole cohort shifted or because a handful "
+            f"of children carry a great deal of it. {pres_txt}"
+            "Reads are drawn rather than relative abundance because the taxon filter is defined "
+            "on reads and all three methods counted reads; shading anything else would put a "
+            "different quantity beside the q-values it is meant to explain. The underlying "
+            "numbers are in two_method_presence.csv."))
 
         ov_txt = ""
         if ov is not None:
