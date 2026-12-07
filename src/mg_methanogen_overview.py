@@ -150,10 +150,10 @@ def main():
                                  inv["prevalence_pct"]):
         if na >= 3:
             ax.text(na / 2, yy, str(na), va="center", ha="center", fontsize=10.0,
-                    color="white", fontweight="bold")
+                    color="#222222", fontweight="bold")
         if nc >= 3:
             ax.text(na + nc / 2, yy, str(nc), va="center", ha="center", fontsize=10.0,
-                    color="white", fontweight="bold")
+                    color="#222222", fontweight="bold")
         ax.text(n + 1.0, yy, f"{na}+{nc} = {n}  ({pc:.1f}%)", va="center", fontsize=10.2)
     ax.legend(fontsize=10.5, loc="lower right", ncol=1, title="carried by")
 
@@ -234,7 +234,7 @@ def main():
     axn.set_xticks([])
     axn.set_xlabel(f"the {len(order)} children who carry any Methanobrevibacter, sorted by how "
                    f"many strains they carry (most on the left)\n"
-                   f"blue = autism child   ·   orange = control child   ·   grey = strain absent",
+                   f"lavender = autism child   ·   green = control child   ·   grey = strain absent",
                    fontsize=11.5)
     for i in range(1, len(inv)):
         axn.axhline(i - 0.5, color="white", lw=1.4)
@@ -306,7 +306,7 @@ def main():
         ax.text(b.get_x() + b.get_width() / 2, pc + 1.2, f"{pc:.1f}%", ha="center",
                 fontsize=13.0, fontweight="bold")
         ax.text(b.get_x() + b.get_width() / 2, pc / 2, f"{n}/{t}", ha="center",
-                fontsize=12.5, color="white", fontweight="bold")
+                fontsize=12.5, color="#222222", fontweight="bold")
     ax.set_ylabel("% carrying Methanobrevibacter")
     ax.set_ylim(0, max(pcts) * 1.45)
     ax.set_title("b   Carriage by diagnosis", loc="left", fontsize=14.0, fontweight="bold")

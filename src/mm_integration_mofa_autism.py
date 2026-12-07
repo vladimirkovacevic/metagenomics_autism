@@ -85,7 +85,7 @@ def main():
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 4.6),
                                    gridspec_kw={"width_ratios": [1, 2]})
-    im1 = ax1.imshow(r2df.values, aspect="auto", cmap="viridis")
+    im1 = ax1.imshow(r2df.values, aspect="auto", cmap=C.SEQ)
     ax1.set_yticks(range(len(views))); ax1.set_yticklabels(views)
     ax1.set_xticks(range(r2df.shape[1])); ax1.set_xticklabels(r2df.columns, rotation=45, ha="right", fontsize=10.5)
     for (i, j), v in np.ndenumerate(r2df.values):
@@ -93,7 +93,7 @@ def main():
                  color="w" if v < r2df.values.max() * 0.6 else "k")
     ax1.set_title("Autism MOFA: variance explained (%)", fontsize=13.5)
     fig.colorbar(im1, ax=ax1, shrink=0.6)
-    im2 = ax2.imshow(cmat.astype(float).values, cmap="RdBu_r", vmin=-0.6, vmax=0.6, aspect="auto")
+    im2 = ax2.imshow(cmat.astype(float).values, cmap=C.DIVERGING, vmin=-0.6, vmax=0.6, aspect="auto")
     ax2.set_yticks(range(len(cmat))); ax2.set_yticklabels(cmat.index, fontsize=12)
     ax2.set_xticks(range(cmat.shape[1])); ax2.set_xticklabels([c[:22] for c in cmat.columns],
                                                               rotation=90, fontsize=9)

@@ -140,7 +140,7 @@ def main():
     off = Wp[~np.eye(len(order), dtype=bool)]
     np.fill_diagonal(Wp, np.nan)  # diagonal is pinned at 0.5 and would swamp the scale
     fig, ax = plt.subplots(figsize=(7, 6))
-    im = ax.imshow(Wp, cmap="magma", vmin=0, vmax=np.percentile(off, 99.5))
+    im = ax.imshow(Wp, cmap=C.SEQ, vmin=0, vmax=np.percentile(off, 99.5))
     ax.set_title(f"SNF fused similarity network (spectral clusters)\n"
                  f"cluster~group chi2 p={chi2_p:.3f}, cluster~age p={age_p:.3f}")
     ax.set_xticks([]); ax.set_yticks([])
@@ -204,7 +204,7 @@ def main():
     corr_mat.to_csv(os.path.join(OUT, "within_autism_feature_score_corr.csv"))
 
     fig, ax = plt.subplots(figsize=(11, 9))
-    im = ax.imshow(corr_mat.values, cmap="RdBu_r", vmin=-0.5, vmax=0.5, aspect="auto")
+    im = ax.imshow(corr_mat.values, cmap=C.DIVERGING, vmin=-0.5, vmax=0.5, aspect="auto")
     ax.set_xticks(range(len(score_cols)))
     ax.set_xticklabels([c[:28] for c in score_cols], rotation=90, fontsize=10.5)
     ax.set_yticks(range(len(top_feats)))
@@ -239,7 +239,7 @@ def main():
     off_a = Wap[~np.eye(len(oa), dtype=bool)]
     np.fill_diagonal(Wap, np.nan)
     fig, ax = plt.subplots(figsize=(6.5, 5.6))
-    im = ax.imshow(Wap, cmap="magma", vmin=0, vmax=np.percentile(off_a, 99.5))
+    im = ax.imshow(Wap, cmap=C.SEQ, vmin=0, vmax=np.percentile(off_a, 99.5))
     ax.set_title(f"ASD-only SNF fused similarity (n={len(a_idx)}, spectral clusters)\n"
                  f"cluster~age p={age_p_a:.3f}, cluster~sex p={sex_p_a:.3f}")
     ax.set_xticks([]); ax.set_yticks([])
@@ -495,7 +495,7 @@ def main():
         offv = Wp[~np.eye(len(o), dtype=bool)]
         np.fill_diagonal(Wp, np.nan)
         fig, ax = plt.subplots(figsize=(6.5, 5.6))
-        im = ax.imshow(Wp, cmap="magma", vmin=0, vmax=np.percentile(offv, 99.5))
+        im = ax.imshow(Wp, cmap=C.SEQ, vmin=0, vmax=np.percentile(offv, 99.5))
         ax.set_title(title, fontsize=13.5)
         ax.set_xticks([]); ax.set_yticks([])
         ax.scatter(range(len(o)), [-2] * len(o), s=6, marker="s", clip_on=False,
@@ -577,7 +577,7 @@ def main():
     age5_p = stats.kruskal(*[age_a[cl5 == c].dropna() for c in range(K5)])[1]
     sex5_p = stats.chi2_contingency(pd.crosstab(cl5, sex_a).values)[1]
     fig, ax = plt.subplots(figsize=(6.5, 5.6))
-    im = ax.imshow(W5, cmap="magma", vmin=0, vmax=np.percentile(off5, 99.5))
+    im = ax.imshow(W5, cmap=C.SEQ, vmin=0, vmax=np.percentile(off5, 99.5))
     ax.set_title(f"ASD-only SNF at the elbow k={K5} (sizes {sizes5})\n"
                  f"cluster~age p={age5_p:.3f}, cluster~sex p={sex5_p:.3f}", fontsize=13.5)
     ax.set_xticks([]); ax.set_yticks([])
@@ -631,7 +631,7 @@ def main():
     M = pd.DataFrame({c: Xa_all.loc[cl5 == c, top5].mean() for c in range(K5)})
     Mz = M.sub(M.mean(axis=1), axis=0).div(M.std(axis=1).replace(0, 1), axis=0)
     fig, ax = plt.subplots(figsize=(6.0, 6.4))
-    im = ax.imshow(Mz.values, cmap="RdBu_r", vmin=-2, vmax=2, aspect="auto")
+    im = ax.imshow(Mz.values, cmap=C.DIVERGING, vmin=-2, vmax=2, aspect="auto")
     ax.set_xticks(range(K5))
     ax.set_xticklabels([f"c{c}\n(n={sizes5[c]})" for c in range(K5)], fontsize=10.5)
     ax.set_yticks(range(len(top5)))

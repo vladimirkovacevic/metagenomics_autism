@@ -71,12 +71,12 @@ run_wgcna <- function(datExpr, traits, tag, title) {
   plot(sft$fitIndices$Power, r2, type = "n", xlab = "soft-threshold power",
        ylab = expression(paste("scale-free topology fit  ", R^2)),
        main = sprintf("%s\nchosen beta = %d", title, beta))
-  text(sft$fitIndices$Power, r2, labels = POWERS, col = ifelse(POWERS == beta, "#d7191c", "#3287be"))
+  text(sft$fitIndices$Power, r2, labels = POWERS, col = ifelse(POWERS == beta, "#d7191c", "#2c7bb6"))
   abline(h = 0.80, col = "grey50", lty = 2)
   plot(sft$fitIndices$Power, sft$fitIndices$mean.k., type = "n",
        xlab = "soft-threshold power", ylab = "mean connectivity", main = "Mean connectivity")
   text(sft$fitIndices$Power, sft$fitIndices$mean.k., labels = POWERS,
-       col = ifelse(POWERS == beta, "#d7191c", "#3287be"))
+       col = ifelse(POWERS == beta, "#d7191c", "#2c7bb6"))
   dev.off()
 
   # ---- network, TOM, modules ---- #
@@ -128,7 +128,7 @@ run_wgcna <- function(datExpr, traits, tag, title) {
   png(file.path(OUT, sprintf("%s_module_trait.png", tag)), width = 1.875*(ww), height = 1.875*(hh), res = 300)
   par(mar = c(if (flip) 7 else 11, 13, 3.4, 1.2))
   labeledHeatmap(Matrix = M, xLabels = colnames(M), yLabels = rownames(M),
-                 ySymbols = rownames(M), colorLabels = FALSE, colors = blueWhiteRed(50),
+                 ySymbols = rownames(M), colorLabels = FALSE, colors = colorRampPalette(c("#2c7bb6", "#f7f7f7", "#d7191c"))(50),
                  textMatrix = txt, setStdMargins = FALSE,
                  cex.text = if (flip) 0.70 else 0.88, cex.lab = if (flip) 0.82 else 1.0,
                  zlim = c(-1, 1),
@@ -143,13 +143,13 @@ run_wgcna <- function(datExpr, traits, tag, title) {
   par(mfrow = c(1, 2), mar = c(4.5, 4.5, 3.2, 1))
   tv <- traits[, btrait]
   if (length(unique(na.omit(tv))) <= 3) {
-    boxplot(MEs[, bmod] ~ tv, col = c("#3287be", "#ff7d55"), xlab = btrait,
+    boxplot(MEs[, bmod] ~ tv, col = c("#c2a5cf", "#a6dba0"), xlab = btrait,
             ylab = sprintf("%s eigentaxon", bmod),
             main = sprintf("%s vs %s\nr=%.2f, p=%.2g", bmod, btrait,
                            mtc[best[1], best[2]], mtp[best[1], best[2]]))
     points(jitter(as.numeric(factor(tv)), 0.6), MEs[, bmod], pch = 16, cex = 0.87, col = "grey25")
   } else {
-    plot(tv, MEs[, bmod], pch = 16, col = "#3287be", xlab = btrait,
+    plot(tv, MEs[, bmod], pch = 16, col = "#2c7bb6", xlab = btrait,
          ylab = sprintf("%s eigentaxon", bmod),
          main = sprintf("%s vs %s\nr=%.2f, p=%.2g", bmod, btrait,
                         mtc[best[1], best[2]], mtp[best[1], best[2]]))

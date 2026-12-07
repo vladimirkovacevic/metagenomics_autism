@@ -447,10 +447,10 @@ def main():
             (R("metagenomics", "two_method_presence.png"), ""),
         ], ncols=1, bottom=0.34, caption=(
             "Presence and read depth of the 17 taxa called by at least two of the three methods "
-            "(Figure 4b), one column per child, drawn in the style of Figure 6 panel b. Blue "
-            "columns are autism, orange are control, grey means the taxon has no reads in that "
+            "(Figure 4b), one column per child, drawn in the style of Figure 6 panel b. Lavender "
+            "columns are autism, green are control, grey means the taxon has no reads in that "
             "child, and the shade is the Bracken read count on a log scale shared by both "
-            "colormaps, so a dark blue and a dark orange cell mean the same count. Children are "
+            "colormaps, so a dark lavender and a dark green cell mean the same count. Children are "
             "sorted within their group by how many of the 17 they carry. Row labels are red for "
             "taxa up in autism and blue for taxa up in control; the two percentages at the right "
             "are prevalence in autism and in control.\n"
@@ -507,8 +507,8 @@ def main():
         ab = read_csv(R("metagenomics", "methanogen", "carriage_by_ageband.csv"))
         ovcap = ("Which Methanobrevibacter strains are in the data, and why they are not ten "
                  "independent findings. "
-                 "(a1) All ten strains Bracken reports, stacked by diagnosis (blue = autism, "
-                 "orange = control), with the number of children carrying each. Asterisks "
+                 "(a1) All ten strains Bracken reports, stacked by diagnosis (lavender = autism, "
+                 "green = control), with the number of children carrying each. Asterisks "
                  "mark the strains that qualify for the carriage definition of Figure 6b. "
                  "(a2) The detection filter drawn strain by strain, so it can be applied by "
                  "eye: a strain is kept if it reaches 10 or more Bracken reads in at least 5% "

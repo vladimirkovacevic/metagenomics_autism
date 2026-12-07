@@ -75,7 +75,7 @@ savep <- function(name, w = 1500, h = 1300, expr) {
   }, error = function(e) { if (dev.cur() > 1) dev.off(); log("SKIP %s: %s", name, conditionMessage(e)) })
 }
 
-grp_col <- c("#3287be", "#ff7d55")  # autism, control (PLAN_MM.md §6 scheme)
+grp_col <- c("#c2a5cf", "#a6dba0")  # autism, control (PLAN_MM.md §6 scheme)
 savep("sample_plot.png", expr =
   plotIndiv(model, ind.names = FALSE, legend = TRUE, ellipse = TRUE,
             col.per.group = grp_col,

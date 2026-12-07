@@ -767,7 +767,7 @@ def main():
         ], ncols=1, bottom=0.14, caption=(
             "Host-microbe functional attribution using HUMAnN's per-species stratification: for the six "
             "most differential pathways, the mean stratified abundance of the top contributing species is "
-            "shown for autism (blue) vs control (orange). This reveals WHICH taxa drive each pathway "
+            "shown for autism (lavender) vs control (green). This reveals WHICH taxa drive each pathway "
             "difference — e.g. the factor-420 / CDP-archaeol / archaeal pathways are contributed by "
             "Methanobrevibacter, consistent with the methanogen enrichment in the taxonomic analysis, "
             "linking the taxonomic and functional findings mechanistically."))

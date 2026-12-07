@@ -209,7 +209,7 @@ def main():
             sig_tab[agl] = (res["qval"].reindex(focus) < 0.05) if not res.empty else False
         coef_tab.to_csv(os.path.join(OUT, "differential_stratified.csv"))
         fig, ax = plt.subplots(figsize=(7, max(4, 0.32 * len(focus))))
-        im = ax.imshow(coef_tab.values.astype(float), cmap="RdBu_r", vmin=-1.5, vmax=1.5, aspect="auto")
+        im = ax.imshow(coef_tab.values.astype(float), cmap=C.DIVERGING, vmin=-1.5, vmax=1.5, aspect="auto")
         ax.set_xticks(range(coef_tab.shape[1])); ax.set_xticklabels(coef_tab.columns)
         ax.set_yticks(range(len(focus))); ax.set_yticklabels([t[:38] for t in focus], fontsize=9)
         for (i, j), v in np.ndenumerate(coef_tab.values.astype(float)):
@@ -249,7 +249,7 @@ def main():
         mat = top[AGES].to_numpy(dtype=float)
         z = (mat - mat.mean(1, keepdims=True)) / (mat.std(1, keepdims=True) + 1e-9)
         fig, ax = plt.subplots(figsize=(6, max(4, 0.32 * len(top))))
-        im = ax.imshow(z, cmap="RdBu_r", vmin=-1.5, vmax=1.5, aspect="auto")
+        im = ax.imshow(z, cmap=C.DIVERGING, vmin=-1.5, vmax=1.5, aspect="auto")
         ax.set_xticks(range(len(AGES))); ax.set_xticklabels(AGES)
         ax.set_yticks(range(len(top)))
         ax.set_yticklabels([f"{'* ' if q < 0.05 else ''}{t[:38]}"

@@ -87,7 +87,7 @@ adj <- res[res$term != "group (unadjusted)", ]
 for (nm in c("BrayCurtis", "Aitchison")) {
   sub <- adj[adj$metric == nm, ]
   bp <- barplot(100 * sub$R2, names.arg = sub$term, las = 2, cex.names = 1.16,
-                col = ifelse(sub$term == "group", "#d7191c", "#3287be"),
+                col = ifelse(sub$term == "group", "#d7191c", "#2c7bb6"),
                 ylab = "variance explained (%)",
                 main = sprintf("%s: adonis2 (by margin)\ngroup R2=%.1f%%, p=%.3f", nm,
                                100 * sub$R2[sub$term == "group"],
@@ -97,7 +97,7 @@ for (nm in c("BrayCurtis", "Aitchison")) {
 
 par(mar = c(5, 4.5, 3.4, 1))
 bdA <- disp[["Aitchison"]]
-boxplot(bdA$bd$distances ~ cov$group, col = c("#ff7d55", "#3287be"),
+boxplot(bdA$bd$distances ~ cov$group, col = c("#a6dba0", "#c2a5cf"),
         xlab = "", ylab = "distance to group centroid (Aitchison)",
         main = sprintf("Beta dispersion (PERMDISP)\nF=%.2f, p=%.3f", bdA$F, bdA$p))
 points(jitter(as.numeric(cov$group), 0.7), bdA$bd$distances, pch = 16, cex = 0.8, col = "grey25")

@@ -217,7 +217,7 @@ def main():
     mod_t = results[k1][0]
     star = {r["variable"]: ("*" if r["q"] < 0.05 else "") for _, r in mod_t.iterrows()}
     fig, ax = plt.subplots(figsize=(6, 4.8))
-    im = ax.imshow(prof.values, cmap="RdBu_r", aspect="auto",
+    im = ax.imshow(prof.values, cmap=C.DIVERGING, aspect="auto",
                    vmin=-np.abs(prof.values).max(), vmax=np.abs(prof.values).max())
     ax.set_xticks(range(k1))
     ax.set_xticklabels([f"c{c}\n(n={int((lab1 == c).sum())})" for c in range(k1)], fontsize=12)
@@ -238,7 +238,7 @@ def main():
     M = pd.DataFrame({c: clr.loc[idx][lab1 == c][top].mean() for c in range(k1)})
     Mz = M.sub(M.mean(axis=1), axis=0).div(M.std(axis=1).replace(0, 1), axis=0)
     fig, ax = plt.subplots(figsize=(6, 5.4))
-    im = ax.imshow(Mz.values, cmap="RdBu_r", vmin=-2, vmax=2, aspect="auto")
+    im = ax.imshow(Mz.values, cmap=C.DIVERGING, vmin=-2, vmax=2, aspect="auto")
     ax.set_xticks(range(k1))
     ax.set_xticklabels([f"c{c}" for c in range(k1)], fontsize=12)
     ax.set_yticks(range(len(top)))

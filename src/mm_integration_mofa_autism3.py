@@ -85,7 +85,7 @@ def main():
 
     # -------- Figure: variance explained (factor importance) --------
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 4.4), gridspec_kw={"width_ratios": [3, 1]})
-    im = ax1.imshow(r2df.values, aspect="auto", cmap="viridis")
+    im = ax1.imshow(r2df.values, aspect="auto", cmap=C.SEQ)
     ax1.set_yticks(range(len(views))); ax1.set_yticklabels(views)
     ax1.set_xticks(range(nfac)); ax1.set_xticklabels(facnames, rotation=45, ha="right", fontsize=10.5)
     for (i, j), v in np.ndenumerate(r2df.values):
@@ -112,7 +112,7 @@ def main():
             amat.loc[fac, v] = stats.spearmanr(d.iloc[:, 0], d.iloc[:, 1])[0] if len(d) > 5 else np.nan
     amat.astype(float).to_csv(os.path.join(OUT, "mofa_asd3_association.csv"))
     fig, ax = plt.subplots(figsize=(12, 4.6))
-    im = ax.imshow(amat.astype(float).values, cmap="RdBu_r", vmin=-0.6, vmax=0.6, aspect="auto")
+    im = ax.imshow(amat.astype(float).values, cmap=C.DIVERGING, vmin=-0.6, vmax=0.6, aspect="auto")
     ax.set_yticks(range(nfac)); ax.set_yticklabels(facnames, fontsize=12)
     ax.set_xticks(range(amat.shape[1])); ax.set_xticklabels([c[:22] for c in amat.columns],
                                                             rotation=90, fontsize=9)

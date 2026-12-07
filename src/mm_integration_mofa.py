@@ -79,7 +79,7 @@ def main():
     r2df = pd.DataFrame(r2, index=views, columns=factors.columns)
     r2df.to_csv(os.path.join(OUT, "variance_explained.csv"))
     fig, ax = plt.subplots(figsize=(8, 3.2))
-    im = ax.imshow(r2df.values, aspect="auto", cmap="viridis")
+    im = ax.imshow(r2df.values, aspect="auto", cmap=C.SEQ)
     ax.set_yticks(range(len(views))); ax.set_yticklabels(views)
     ax.set_xticks(range(r2df.shape[1])); ax.set_xticklabels(r2df.columns, rotation=45, ha="right")
     for (i, j), v in np.ndenumerate(r2df.values):
@@ -158,7 +158,7 @@ def main():
             cmat.loc[f, v] = stats.spearmanr(d.iloc[:, 0], d.iloc[:, 1])[0] if len(d) > 5 else np.nan
     cmat.astype(float).to_csv(os.path.join(OUT, "factor_clinical_correlation.csv"))
     fig, ax = plt.subplots(figsize=(11, 4.5))
-    im = ax.imshow(cmat.astype(float).values, cmap="RdBu_r", vmin=-0.6, vmax=0.6, aspect="auto")
+    im = ax.imshow(cmat.astype(float).values, cmap=C.DIVERGING, vmin=-0.6, vmax=0.6, aspect="auto")
     ax.set_yticks(range(len(cmat))); ax.set_yticklabels(cmat.index)
     ax.set_xticks(range(cmat.shape[1])); ax.set_xticklabels([c[:24] for c in cmat.columns],
                                                             rotation=90, fontsize=9)

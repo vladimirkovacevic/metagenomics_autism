@@ -110,7 +110,7 @@ def main():
             Mz = (M - M.mean(axis=1, keepdims=True)) / np.where(
                 M.std(axis=1, keepdims=True) == 0, 1, M.std(axis=1, keepdims=True))
             fig, ax = plt.subplots(figsize=(5.6, 6.0))
-            im = ax.imshow(Mz, cmap="RdBu_r", vmin=-2, vmax=2, aspect="auto")
+            im = ax.imshow(Mz, cmap=C.DIVERGING, vmin=-2, vmax=2, aspect="auto")
             ax.set_xticks(range(len(AGES))); ax.set_xticklabels(AGES, fontsize=12)
             ax.set_yticks(range(len(top)))
             ax.set_yticklabels([f"{t[:36]}{'*' if q < 0.05 else ''}"
@@ -161,8 +161,8 @@ def main():
         col = ["#B0B0B0"] * len(m)
         for i, t in enumerate(m["taxon"]):
             if t in sig_c and t in sig_a: col[i] = C.SIG_UP
-            elif t in sig_c: col[i] = C.CAT_PALETTE[3]
-            elif t in sig_a: col[i] = C.CAT_PALETTE[0]
+            elif t in sig_c: col[i] = C.GROUP_COLORS["control"]
+            elif t in sig_a: col[i] = C.GROUP_COLORS["autism"]
         ax.scatter(m["slope_ctrl"], m["slope_asd"], s=14, c=col, alpha=0.85)
         lim = np.nanmax(np.abs(np.r_[m["slope_ctrl"], m["slope_asd"]])) * 1.05
         ax.plot([-lim, lim], [-lim, lim], ls="--", lw=0.8, color="grey")

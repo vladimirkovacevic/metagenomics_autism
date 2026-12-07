@@ -21,7 +21,7 @@ mg  <- read.delim(file.path(PRE, "metagenomics_clr.tsv"), row.names = 1, check.n
 mb  <- read.delim(file.path(PRE, "metabolomics_clr.tsv"), row.names = 1, check.names = FALSE)
 cov <- read.delim(file.path(PRE, "covariates.tsv"), row.names = 1, check.names = FALSE)
 ages <- c("0-7", "8-12", "13+")
-grp_col <- c("#3287be", "#ff7d55")
+grp_col <- c("#c2a5cf", "#a6dba0")
 NPERM <- 199
 
 # observed multi-omic association statistic = in-sample consensus AUC (ncomp=1),

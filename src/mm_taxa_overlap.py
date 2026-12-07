@@ -195,9 +195,9 @@ def presence_grid(taxa, labels, samples, is_asd, coefs):
     and the three methods all counted reads, so shading anything else would put a
     different quantity beside the q-values it is meant to explain.
 
-    Blue = autism child, orange = control child, grey = taxon absent; the shade
-    is log10(reads) on a scale shared by both colormaps, so a dark blue and a
-    dark orange cell mean the same read count.
+    Lavender = autism child, green = control child, grey = taxon absent; the
+    shade is log10(reads) on a scale shared by both colormaps, so a dark
+    lavender and a dark green cell mean the same read count.
     """
     cnt = pd.read_csv(os.path.join(C.PRE, "metagenomics_counts.tsv"),
                       sep="\t", index_col=0).T.reindex(index=samples)
@@ -212,7 +212,7 @@ def presence_grid(taxa, labels, samples, is_asd, coefs):
 
     vals = M.values[M.values > 0]
     nrm = mcolors.Normalize(vmin=np.log10(vals.min()), vmax=np.log10(vals.max()))
-    cmaps = {True: _trunc(plt.get_cmap("Blues")), False: _trunc(plt.get_cmap("Oranges"))}
+    cmaps = {True: _trunc(C.GROUP_CMAPS["autism"]), False: _trunc(C.GROUP_CMAPS["control"])}
     img = np.tile(np.array(mcolors.to_rgb("#f0f0f0")), (len(taxa), len(order), 1))
     for j, s in enumerate(order):
         cm_ = cmaps[bool(is_asd[s])]
@@ -244,9 +244,9 @@ def presence_grid(taxa, labels, samples, is_asd, coefs):
                  vmin=0, vmax=1, interpolation="nearest")
     strip.set_xticks([]); strip.set_yticks([])
     strip.text(n_asd / 2, 0, f"autism (n={n_asd})", ha="center", va="center",
-               fontsize=10.5, color="white", fontweight="bold")
+               fontsize=10.5, color="#222222", fontweight="bold")
     strip.text(n_asd + (len(order) - n_asd) / 2, 0, f"control (n={len(order)-n_asd})",
-               ha="center", va="center", fontsize=10.5, color="white", fontweight="bold")
+               ha="center", va="center", fontsize=10.5, color="#222222", fontweight="bold")
 
     # prevalence of each taxon in each group, immediately right of its row
     for i, t in enumerate(taxa):

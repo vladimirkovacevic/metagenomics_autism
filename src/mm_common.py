@@ -14,11 +14,38 @@ import pandas as pd
 # --------------------------------------------------------------------------- #
 # Visual identity (PLAN_MM.md §6 color scheme) + Nature-style figure defaults
 # --------------------------------------------------------------------------- #
-GROUP_COLORS = {"autism": "#3287be", "control": "#ff7d55"}      # primary group palette
+# Four colours carry meaning across BOTH reports, and nothing else may use them:
+#   red    = up / enriched in autism          blue  = down / enriched in control
+#   lavender = autism sample                  green = control sample
+# Direction and group are deliberately different hues: a figure that encodes a
+# group must not be mistaken for one that encodes a direction, which is what the
+# old blue/orange group palette did against the blue/red significance palette.
+GROUP_COLORS = {"autism": "#c2a5cf", "control": "#a6dba0"}      # lavender / light green
 CAT_PALETTE = ["#3287be", "#f0b4dc", "#b9e187", "#ff7d55"]       # categorical palette
 SIG_UP = "#d7191c"     # upregulated / enriched in autism
 SIG_DOWN = "#2c7bb6"   # downregulated / enriched in control
 SIG_NS = "#B0B0B0"     # not significant
+
+
+def _ramp(name, colors):
+    from matplotlib.colors import LinearSegmentedColormap
+    return LinearSegmentedColormap.from_list(name, colors)
+
+
+def _shade(hexc, f):
+    """Scale a hex colour toward black (f<1) for the dark end of a ramp."""
+    import matplotlib.colors as mcolors
+    return tuple(c * f for c in mcolors.to_rgb(hexc))
+
+
+# Heatmaps are built from the same four colours, so a shade means the same thing
+# everywhere: DIVERGING for anything signed (z-scores, correlations, model
+# coefficients), SEQ for unsigned magnitude, and GROUP_CMAPS where a cell belongs
+# to one diagnostic group and its intensity carries a value.
+DIVERGING = _ramp("mm_diverging", [SIG_DOWN, "#f7f7f7", SIG_UP])
+SEQ = _ramp("mm_seq", ["#ffffff", "#f6b3b4", SIG_UP, _shade(SIG_UP, 0.45)])
+GROUP_CMAPS = {g: _ramp("mm_" + g, ["#ffffff", c, _shade(c, 0.42)])
+               for g, c in GROUP_COLORS.items()}
 
 
 def set_style():

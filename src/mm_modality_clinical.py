@@ -116,7 +116,7 @@ def main():
         col_order = leaves_list(linkage(z.T.values, method="ward"))
         zz = z.iloc[row_order, col_order]
         fig, ax = plt.subplots(figsize=(10, 9))
-        im = ax.imshow(zz.values, aspect="auto", cmap="RdBu_r", vmin=-2.5, vmax=2.5)
+        im = ax.imshow(zz.values, aspect="auto", cmap=C.DIVERGING, vmin=-2.5, vmax=2.5)
         ax.set_xticks(range(zz.shape[1]))
         ax.set_xticklabels([c[:30] for c in zz.columns], rotation=90, fontsize=9)
         ax.set_yticks([])
