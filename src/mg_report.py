@@ -546,7 +546,10 @@ def main():
                   "reference genomes, since Bracken distributes reads among closely related "
                   "references. That is the justification for collapsing the genus to a single "
                   "binary host trait instead of testing ten correlated taxa, and for not "
-                  "reading the five unfiltered strains as independent support.")
+                  "reading the five unfiltered strains as independent support. This panel is "
+                  "exported with its numbers as data/methanogen.xlsx: the same samples x "
+                  "strains matrix, as Bracken relative abundance and as read counts, so a "
+                  "carriage call can be checked cell by cell.")
         figure_page(pdf, "Figure 6 | Methanogen strains: inventory and nestedness", [
             (R("metagenomics", "methanogen", "carriage_overview.png"), ""),
         ], ncols=1, bottom=0.42, caption=ovcap)

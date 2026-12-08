@@ -21,6 +21,18 @@ Produces two files under data/:
     <tag>_module_sizes               taxa per module
     <tag>_hub_taxa                   highest-kME taxa per module
 
+  methanogen.xlsx
+    README
+    Carriage_by_sample   one row per child: carriage call, strains detected,
+                         total Methanobrevibacter concentration and reads
+    Concentration_pct    samples x strains, relative abundance as % (Figure 6b
+                         as numbers rather than filled cells)
+    Concentration        the same, as the raw Bracken relative-abundance fraction
+    Reads                the same, as Bracken read counts
+    Strain_inventory     per-strain prevalence and whether it clears the filter
+    Carriage_by_ageband  carriers per developmental band, per group
+    Carriage_summary     the headline carriage statistics
+
 Output -> data/
 """
 from __future__ import annotations
@@ -37,6 +49,8 @@ from mm_preprocess import (MIN_READS, MIN_READ_PREV,
 log = C.get_logger("export_tables")
 DIFF_XLSX = os.path.join(C.DATA, "diff_taxa.xlsx")
 WGCNA_XLSX = os.path.join(C.DATA, "wgcna.xlsx")
+METH_XLSX = os.path.join(C.DATA, "methanogen.xlsx")
+GENUS = "Methanobrevibacter"
 
 
 def _read(*parts, **kw):
@@ -283,9 +297,140 @@ def export_wgcna():
              len(pd.ExcelFile(WGCNA_XLSX).sheet_names))
 
 
+def export_methanogen():
+    """Figure 6 panel b as a table: every child, every strain, with the values.
+
+    The figure fills a cell when a strain is present; this is the same matrix
+    with the numbers behind each cell, so a carriage call can be checked and a
+    reader can apply their own threshold. Two quantities are given because they
+    answer different questions. Bracken READS are what the detection filter is
+    defined on, so they are what decides carriage. Relative ABUNDANCE is the
+    concentration, which is what a reader comparing against another cohort
+    needs; it is Bracken's fraction of classified reads, given both as a
+    fraction and as a percentage.
+
+    Strain columns are in the figure's order (most prevalent first) and the row
+    order is the figure's too: carriers first, by how many strains they carry,
+    autism before control.
+    """
+    inv = _read("metagenomics", "methanogen", "carriage_overview.csv")
+    if inv is None:
+        log.warning("no carriage_overview.csv -- run mg_methanogen_overview.py first; "
+                    "skipping methanogen.xlsx")
+        return
+    mg = pd.read_csv(os.path.join(C.DATA, "metagenomics.tsv"), sep="\t", index_col=0)
+    cov = pd.read_csv(os.path.join(C.PRE, "covariates.tsv"), sep="\t", index_col=0)
+    mg = mg.loc[[s for s in mg.index if s in cov.index]]
+    cov = cov.loc[mg.index]
+    cnt = pd.read_csv(os.path.join(C.PRE, "metagenomics_counts.tsv"),
+                      sep="\t", index_col=0).T.reindex(index=mg.index)
+
+    sp = inv["species"].tolist()
+    keep = inv.loc[inv["passes_filter"], "species"].tolist()
+    rel = mg.reindex(columns=sp).fillna(0.0)
+    reads = cnt.reindex(columns=sp).fillna(0.0)
+    pres = rel > 0
+    carr = rel[keep].sum(axis=1) > 0
+    is_asd = cov["group"].astype(str) == "autism"
+    order = sorted(rel.index, key=lambda s: (not bool(carr[s]), -int(pres.loc[s].sum()),
+                                             0 if bool(is_asd[s]) else 1, s))
+    rel, reads, pres = rel.loc[order], reads.loc[order], pres.loc[order]
+    cv = cov.loc[order]
+
+    per = pd.DataFrame({
+        "sample_id": order,
+        "group": cv["group"].values,
+        "age": cv["age"].values,
+        "sex": cv["sex"].values,
+        "age_group": cv["age_group"].values,
+        "carriage": carr.loc[order].astype(int).values,
+        "n_strains_detected": pres.sum(axis=1).values,
+        "n_qualifying_strains_detected": pres[keep].sum(axis=1).values,
+        "concentration_pct": 100 * rel[keep].sum(axis=1).values,
+        "concentration_fraction": rel[keep].sum(axis=1).values,
+        "concentration_pct_all_10_strains": 100 * rel.sum(axis=1).values,
+        "reads": reads[keep].sum(axis=1).astype(int).values,
+        "reads_all_10_strains": reads.sum(axis=1).astype(int).values,
+        "sequencing_depth": cv["depth"].values,
+    })
+
+    def _matrix(df, scale=1.0, as_int=False):
+        out = df * scale
+        if as_int:
+            out = out.round().astype(int)
+        out.insert(0, "group", cv["group"].values)
+        out.insert(1, "carriage", carr.loc[order].astype(int).values)
+        return out.rename_axis("sample_id").reset_index()
+
+    band = _read("metagenomics", "methanogen", "carriage_by_ageband.csv")
+    stats = _read("metagenomics", "methanogen", "methanogen_stats.csv")
+
+    rows_readme = []
+    with pd.ExcelWriter(METH_XLSX, engine="openpyxl") as xl:
+        xl.book.create_sheet("README")
+        _sheet(xl, "Carriage_by_sample", per)
+        rows_readme.append(("Carriage_by_sample",
+                            "One row per child. 'carriage' is the Figure 6b definition: 1 if "
+                            f"the sum over the {len(keep)} qualifying strains is above zero. "
+                            "'concentration' columns sum those strains only; the "
+                            "'all_10_strains' columns add the five that fail the filter."))
+        _sheet(xl, "Concentration_pct", _matrix(rel, 100.0))
+        rows_readme.append(("Concentration_pct",
+                            "Samples x strains, relative abundance as a PERCENTAGE of "
+                            "classified reads. This is Figure 6 panel b with the value in each "
+                            "cell instead of a filled square. 0 means no reads of that strain."))
+        _sheet(xl, "Concentration", _matrix(rel))
+        rows_readme.append(("Concentration",
+                            "The same matrix as the raw Bracken relative-abundance fraction "
+                            "(0-1), for calculations that should not carry a factor of 100."))
+        _sheet(xl, "Reads", _matrix(reads, as_int=True))
+        rows_readme.append(("Reads",
+                            "The same matrix as Bracken read counts. The detection filter is "
+                            f"defined on these: a strain is kept if it reaches {MIN_READS} "
+                            f"reads in at least {MIN_READ_PREV*100:g}% of samples."))
+        _sheet(xl, "Strain_inventory", inv)
+        rows_readme.append(("Strain_inventory",
+                            f"The {len(sp)} Methanobrevibacter strains Bracken reports, with "
+                            "prevalence, carriers per group, and whether each clears the "
+                            f"filter. {len(keep)} do and define carriage."))
+        if _sheet(xl, "Carriage_by_ageband", band):
+            rows_readme.append(("Carriage_by_ageband",
+                                "Carriers per developmental band in each group, with a Fisher "
+                                "exact test per band."))
+        if _sheet(xl, "Carriage_summary", stats):
+            rows_readme.append(("Carriage_summary",
+                                "The headline carriage statistics: prevalence per group, "
+                                "unadjusted Fisher test and the age/sex/depth-adjusted "
+                                "logistic model."))
+
+        readme = pd.DataFrame(rows_readme, columns=["sheet", "contents"])
+        hdr = pd.DataFrame({
+            "sheet": ["# methanogen.xlsx", "# units", "# units", "# carriage", "# note", ""],
+            "contents": [
+                "Methanobrevibacter per sample: the Figure 6 panel b matrix, with values.",
+                "Concentration = Bracken relative abundance, the fraction of CLASSIFIED reads "
+                "assigned to that strain. It is not cells per gram and not absolute abundance; "
+                "shotgun metagenomics without a spike-in cannot give either.",
+                "Reads = Bracken read counts, the quantity the detection filter is defined on.",
+                f"carriage = 1 if the sum over the {len(keep)} qualifying strains is > 0. The "
+                "call is unchanged for read thresholds from 50 down to 1, so it is not an "
+                "artifact of where the threshold sits.",
+                "Row order matches the figure: carriers first, by how many strains they carry, "
+                "autism before control. Strain columns are most prevalent first.",
+                ""]})
+        pd.concat([hdr, readme], ignore_index=True).to_excel(
+            xl, sheet_name="README", index=False)
+        xl.book.move_sheet("README", offset=-len(xl.book.sheetnames) + 1)
+    log.info("wrote %s (%d sheets): %d samples x %d strains, %d carriers",
+             os.path.relpath(METH_XLSX, C.ROOT),
+             len(pd.ExcelFile(METH_XLSX).sheet_names), len(order), len(sp),
+             int(carr.sum()))
+
+
 def main():
     export_diff()
     export_wgcna()
+    export_methanogen()
 
 
 if __name__ == "__main__":
