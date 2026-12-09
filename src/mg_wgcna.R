@@ -104,7 +104,15 @@ run_wgcna <- function(datExpr, traits, tag, title) {
 
   # ---- module-trait relationships ---- #
   mtc <- cor(MEs, traits, use = "pairwise.complete.obs")
-  mtp <- corPvalueStudent(mtc, nrow(datExpr))
+  # The p-value must use the number of samples that actually entered each
+  # correlation, not the cohort size: the symptom scores run from 57% to 100%
+  # observed, so a single n would overstate significance for the sparse ones by
+  # pretending 99 children answered when 56 did.
+  n_obs <- matrix(rep(colSums(!is.na(traits)), each = nrow(mtc)),
+                  nrow = nrow(mtc), dimnames = dimnames(mtc))
+  mtp <- corPvalueStudent(mtc, n_obs)
+  write.csv(n_obs[1, , drop = FALSE], file.path(OUT, sprintf("%s_trait_n.csv", tag)),
+            row.names = FALSE)
   # BH-FDR across the whole module x trait grid: with many modules and many
   # symptom scores the grid is large, so raw cell p-values are not enough.
   mtq <- matrix(p.adjust(as.vector(mtp), method = "BH"), nrow = nrow(mtp),
@@ -119,6 +127,9 @@ run_wgcna <- function(datExpr, traits, tag, title) {
   # rows, modules across the columns.
   flip <- ncol(mtc) > 6
   M <- if (flip) t(mtc) else mtc
+  # Carry each trait's n into its label: the scores are unequally observed and
+  # a reader comparing two rows needs to see that.
+  lab_n <- sprintf("%s (n=%d)", colnames(mtc), n_obs[1, ])
   P <- if (flip) t(mtp) else mtp
   Q <- if (flip) t(mtq) else mtq
   txt <- paste0(signif(M, 2), "\n(", signif(P, 1), ")")
@@ -127,8 +138,9 @@ run_wgcna <- function(datExpr, traits, tag, title) {
   hh <- max(900, (if (flip) 82 else 115) * nrow(M) + 440)
   png(file.path(OUT, sprintf("%s_module_trait.png", tag)), width = 1.875*(ww), height = 1.875*(hh), res = 300)
   par(mar = c(if (flip) 7 else 11, 13, 3.4, 1.2))
-  labeledHeatmap(Matrix = M, xLabels = colnames(M), yLabels = rownames(M),
-                 ySymbols = rownames(M), colorLabels = FALSE, colors = colorRampPalette(c("#2c7bb6", "#f7f7f7", "#d7191c"))(50),
+  ylabs <- if (flip) lab_n else rownames(M)
+  labeledHeatmap(Matrix = M, xLabels = colnames(M), yLabels = ylabs,
+                 ySymbols = ylabs, colorLabels = FALSE, colors = colorRampPalette(c("#2c7bb6", "#f7f7f7", "#d7191c"))(50),
                  textMatrix = txt, setStdMargins = FALSE,
                  cex.text = if (flip) 0.70 else 0.88, cex.lab = if (flip) 0.82 else 1.0,
                  zlim = c(-1, 1),
@@ -204,7 +216,12 @@ a_idx <- rownames(cov)[cov$group == "autism"]
 sc <- scores[a_idx, , drop = FALSE]
 sc <- sc[, !(colnames(sc) %in% c("age")), drop = FALSE]
 sc <- sc[, colSums(!is.na(sc)) >= 0.5 * length(a_idx), drop = FALSE]   # >=50% observed
-for (j in seq_len(ncol(sc))) sc[is.na(sc[, j]), j] <- median(sc[, j], na.rm = TRUE)
+# Missing scores are NOT filled in. They used to be replaced by the column
+# median, which for the sparsest score meant inventing 43 of 99 values; that
+# shrinks the variance and pulls every correlation involving it toward zero.
+# cor() below uses pairwise complete observations instead, and the p-value uses
+# the per-trait n, so a missing answer simply removes that child from that
+# trait's correlation.
 tr_asd <- cbind(data.frame(age = as.numeric(cov[a_idx, "age"]),
                            male = as.numeric(cov[a_idx, "sex"] == "M")),
                 sc)
