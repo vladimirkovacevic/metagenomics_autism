@@ -325,6 +325,31 @@ def export_methanogen():
     cnt = pd.read_csv(os.path.join(C.PRE, "metagenomics_counts.tsv"),
                       sep="\t", index_col=0).T.reindex(index=mg.index)
 
+    # Both identifiers in every sheet: the Novogen sample id the omics files use,
+    # and the clinical code the patient database uses. Where a sample has no
+    # clinical record at all (five controls), the code is still known from the
+    # Sifrarnik register, so the link is shown and only the record is absent.
+    clin_id = pd.Series(dtype=object)
+    cpath = os.path.join(C.DATA, "clinical.tsv")
+    if os.path.exists(cpath):
+        cl = pd.read_csv(cpath, sep="\t", index_col=0, dtype=str)
+        if "Šifra" in cl.columns:
+            clin_id = cl["Šifra"]
+    try:
+        import harmonization as _H
+        reg = _H.load_mapping()
+    except Exception as exc:                       # register is optional here
+        log.warning("Sifrarnik register unavailable (%s); clinical_id left blank "
+                    "for samples without a clinical record", exc)
+        reg = {}
+    n_from_reg = 0
+
+    def _clin(sample):
+        v = clin_id.get(sample)
+        if isinstance(v, str) and v.strip():
+            return v
+        return reg.get(sample, "")
+
     sp = inv["species"].tolist()
     keep = inv.loc[inv["passes_filter"], "species"].tolist()
     rel = mg.reindex(columns=sp).fillna(0.0)
@@ -337,8 +362,16 @@ def export_methanogen():
     rel, reads, pres = rel.loc[order], reads.loc[order], pres.loc[order]
     cv = cov.loc[order]
 
+    clin_col = [_clin(x) for x in order]
+    n_from_reg = sum(1 for x, c in zip(order, clin_col)
+                     if c and not isinstance(clin_id.get(x), str))
     per = pd.DataFrame({
         "sample_id": order,
+        "clinical_id": clin_col,
+        # Whether that code came from the clinical database or only from the
+        # register. The two forms also look different ("2024-kk210" vs "kk210"),
+        # but a reader should not have to infer it from the spelling.
+        "has_clinical_record": [isinstance(clin_id.get(x), str) for x in order],
         "group": cv["group"].values,
         "age": cv["age"].values,
         "sex": cv["sex"].values,
@@ -358,8 +391,9 @@ def export_methanogen():
         out = df * scale
         if as_int:
             out = out.round().astype(int)
-        out.insert(0, "group", cv["group"].values)
-        out.insert(1, "carriage", carr.loc[order].astype(int).values)
+        out.insert(0, "clinical_id", clin_col)
+        out.insert(1, "group", cv["group"].values)
+        out.insert(2, "carriage", carr.loc[order].astype(int).values)
         return out.rename_axis("sample_id").reset_index()
 
     band = _read("metagenomics", "methanogen", "carriage_by_ageband.csv")
@@ -370,7 +404,9 @@ def export_methanogen():
         xl.book.create_sheet("README")
         _sheet(xl, "Carriage_by_sample", per)
         rows_readme.append(("Carriage_by_sample",
-                            "One row per child. 'carriage' is the Figure 6b definition: 1 if "
+                            "One row per child, under BOTH identifiers: sample_id is the "
+                            "Novogen id the omics files use, clinical_id is the code in the "
+                            "patient database. 'carriage' is the Figure 6b definition: 1 if "
                             f"the sum over the {len(keep)} qualifying strains is above zero. "
                             "'concentration' columns sum those strains only; the "
                             "'all_10_strains' columns add the five that fail the filter."))
@@ -405,7 +441,8 @@ def export_methanogen():
 
         readme = pd.DataFrame(rows_readme, columns=["sheet", "contents"])
         hdr = pd.DataFrame({
-            "sheet": ["# methanogen.xlsx", "# units", "# units", "# carriage", "# note", ""],
+            "sheet": ["# methanogen.xlsx", "# units", "# units", "# carriage", "# note",
+                      "# ids", ""],
             "contents": [
                 "Methanobrevibacter per sample: the Figure 6 panel b matrix, with values.",
                 "Concentration = Bracken relative abundance, the fraction of CLASSIFIED reads "
@@ -417,14 +454,21 @@ def export_methanogen():
                 "artifact of where the threshold sits.",
                 "Row order matches the figure: carriers first, by how many strains they carry, "
                 "autism before control. Strain columns are most prevalent first.",
+                "Every sheet carries both identifiers: sample_id (Novogen, used by the omics "
+                "files) and clinical_id (the patient database code). Where the clinical "
+                "database has no row for a sample, the code is taken from the Sifrarnik "
+                "register instead and appears in its normalised ka/kk form; "
+                "has_clinical_record in Carriage_by_sample says which is which.",
                 ""]})
         pd.concat([hdr, readme], ignore_index=True).to_excel(
             xl, sheet_name="README", index=False)
         xl.book.move_sheet("README", offset=-len(xl.book.sheetnames) + 1)
-    log.info("wrote %s (%d sheets): %d samples x %d strains, %d carriers",
+    n_blank = sum(1 for c in clin_col if not c)
+    log.info("wrote %s (%d sheets): %d samples x %d strains, %d carriers; clinical_id "
+             "from the register for %d sample(s) without a clinical record, blank for %d",
              os.path.relpath(METH_XLSX, C.ROOT),
              len(pd.ExcelFile(METH_XLSX).sheet_names), len(order), len(sp),
-             int(carr.sum()))
+             int(carr.sum()), n_from_reg, n_blank)
 
 
 def main():
