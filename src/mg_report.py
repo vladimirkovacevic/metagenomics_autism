@@ -793,29 +793,55 @@ def main():
         # clinical variable, which module, how strong); 13b is the full grid the
         # ranking comes from; 13c says what a module actually contains, without
         # which "MEblue" is an opaque label. The methods text follows 13b.
-        figure_page(pdf, "Figure 13a | Clinical variables ranked by their strongest module", [
-            (R("metagenomics", "wgcna", "asd_trait_ranking_table.png"), ""),
-        ], ncols=1, bottom=0.30, caption=(
-            f"Each of the {wg['traits']} clinical variables paired with the module it "
-            "correlates best with, ordered by that pair's p — the smallest of its four "
-            "module p-values. This is the same order the rows of Figure 13b use, so the two "
-            "panels can be read together. Module colours are WGCNA's own naming: a module is "
-            "NAMED after a colour, so the chip is an identity label and carries none of the "
-            "red/up, blue/down meaning used elsewhere in this report.\n"
-            "\n"
-            "THE p COLUMN IS UNCORRECTED and is shown so the strength of each individual test "
-            f"is visible. The q column is what judges significance. {wg['nom_tr']} of "
-            f"{wg['traits']} variables reach raw p<0.05 for some module; NONE reaches q<0.05, "
-            f"the smallest being {wg['minq']:.2f}. Rows that do not clear raw p<0.05 are "
-            "greyed, and the top 25 are drawn — the full ranking is the asd_trait_ranking "
-            "sheet of wgcna.xlsx.\n"
-            "\n"
-            "The grouping worth noticing is not any single row. Five of the top fourteen are "
-            "GI symptoms — faecal incontinence, constipation, pain on defaecation, stool "
-            "retention and the GIRBI bowel-pain factor — and four of those point at the SAME "
-            "module with the SAME sign. They are correlated measures of one complaint rather "
-            "than five findings, so this is a hypothesis to test properly (one pre-specified "
-            "GI composite against that module), not a result."))
+        figure_page(pdf, "Figure 13a | Clinical variables by module, and what each module is", [
+            (R("metagenomics", "wgcna", "asd_ranking_and_modules.png"), ""),
+        ], ncols=1, bottom=0.10, caption=(
+            f"(a) Each of the {wg['traits']} clinical variables paired with the module it "
+            "correlates best with, ordered by that pair's p — the smallest of its four module "
+            "p-values, the same order Figure 13b now uses. (b) What those modules contain, "
+            "ranked by kME. Modules are labelled by the genus that dominates them; the WGCNA "
+            "colour name is given under each heading. How to read the panel, and what it does "
+            "and does not show, is on the next page."))
+
+        text_page(pdf, "Figure 13a (continued) | How to read it", _tw.wrap(
+            "n IS THE NUMBER OF CHILDREN BEHIND THAT ROW. It is how many of the 99 autism "
+            "samples have an observed value for that clinical variable. The eigentaxa have no "
+            "missing values, so n is both the number of children entering that correlation and "
+            "the n used for its p-value. It runs from 52 to 99, which is why it is printed per "
+            "row rather than stated once.", 92)
+            + [""] + _tw.wrap(
+            "THE p COLUMN IS UNCORRECTED. It is shown so the strength of each individual test "
+            "is visible, not to be read as significance; the q column is what judges that. "
+            f"{wg['nom_tr']} of {wg['traits']} variables reach raw p<0.05 for some module and "
+            f"NONE reaches q<0.05, the smallest being {wg['minq']:.2f}. Rows that do not clear "
+            "raw p<0.05 are greyed. The top 20 are drawn — the full ranking is the "
+            "asd_trait_ranking sheet of wgcna.xlsx.", 92)
+            + [""] + _tw.wrap(
+            "MODULE LABELS ARE GENERA, NOT VALUES. WGCNA names a module after a colour, which "
+            "says nothing, so each module is shown by the genus that dominates its membership: "
+            "Faecalibacterium for MEturquoise (15 of 15 taxa), Streptococcus for MEblue (9 of "
+            "14) and Bacteroides for MEbrown (11 of 13). 'unassigned' is MEgrey, the bin of "
+            "210 taxa that joined no module; it is not a module, and a correlation with it "
+            "means 'correlates with the unassigned remainder', which is rarely meaningful. The "
+            "chip colours are identity labels and carry none of the red/up, blue/down meaning "
+            "used elsewhere in this report.", 92)
+            + [""] + _tw.wrap(
+            "THE MODULES ARE ALMOST GENUS-PURE, and that cuts both ways. It makes them "
+            "interpretable, but it is also partly a mapping artefact: Bracken distributes reads "
+            "among closely related references, so 15 Faecalibacterium strains or 11 Bacteroides "
+            "strains co-vary partly by construction rather than by biology. MEblue is the "
+            "exception and the interesting one. Alongside four Streptococcus species it holds "
+            "Actinomyces oris, Schaalia odontolytica, Veillonella parvula and Haemophilus "
+            "parainfluenzae — four genera with no reason to co-vary except by arriving "
+            "together. It is the oral signature seen in the differential sets, recovered here "
+            "from co-abundance alone with no knowledge of diagnosis.", 92)
+            + [""] + _tw.wrap(
+            "WHAT IS WORTH NOTICING IS A GROUPING, NOT A ROW. Five of the top fourteen are GI "
+            "symptoms — faecal incontinence, constipation, pain on defaecation, stool retention "
+            "and the GIRBI bowel-pain factor — and four of those point at the SAME module, the "
+            "oral one, with the SAME sign. They are correlated measures of one complaint rather "
+            "than five findings. That makes it a hypothesis worth testing properly, as one "
+            "pre-specified GI composite against that module, and not a result to report.", 92))
 
         figure_page(pdf, "Figure 13b | WGCNA module-trait relationships — ASD samples only", [
             (R("metagenomics", "wgcna", "asd_module_trait.png"), ""),
@@ -828,37 +854,6 @@ def main():
             "computed over the whole grid, and the title reports the smallest BH-FDR q across "
             "all of it. How the traits were chosen, why Spearman, and what the enlarged family "
             "costs are on the next page."))
-
-        figure_page(pdf, "Figure 13c | What is inside each module", [
-            (R("metagenomics", "wgcna", "asd_module_members.png"), ""),
-        ], ncols=1, bottom=0.32, caption=(
-            "The taxa belonging to each real module, ranked by kME — the taxon's correlation "
-            "with its own module eigentaxon — so the top of each column is that module's hub. "
-            "Colours are the module names again, not values.\n"
-            "\n"
-            "THE MODULES ARE ALMOST GENUS-PURE, which is what makes them interpretable. "
-            "MEturquoise is Faecalibacterium and nothing else: 15 strains of the main "
-            "butyrate producer of the human colon, reported against several reference genomes. "
-            "MEbrown is Bacteroides with its close relatives Parabacteroides and Phocaeicola — "
-            "the fibre-degrading generalists. MEblue is the ORAL set: Streptococcus salivarius, "
-            "parasanguinis, sanguinis and mitis together with Actinomyces oris, Schaalia "
-            "odontolytica, Veillonella parvula and Haemophilus parainfluenzae, all normal "
-            "inhabitants of the mouth and upper airway. It is the same oral signature that "
-            "appears in the differential sets, recovered here from co-abundance alone, with no "
-            "knowledge of diagnosis.\n"
-            "\n"
-            "That purity is also a caution. A module made of one genus reported against many "
-            "reference genomes is partly a mapping artefact: Bracken distributes reads among "
-            "closely related references, so strains of the same organism co-vary by "
-            "construction. The oral module is the exception — it spans four genera that have "
-            "no reason to co-vary except by arriving together — which is why it is the only "
-            "one of the three that reads as a biological programme rather than a reference "
-            "set.\n"
-            "\n"
-            "The grey bin is not shown. It holds the 210 of 252 taxa that joined no module and "
-            "is a leftover, not a programme; MEgrey nonetheless appears in Figures 13a and 13b "
-            "because its eigentaxon is still computed, and a correlation with it should be "
-            "read as 'correlates with the unassigned remainder', which is rarely meaningful."))
 
         text_page(pdf, "Figure 13 (continued) | Traits, test and multiplicity", _tw.wrap(
             "WHICH CLINICAL VARIABLES ARE HERE. Every analysis-ready clinical variable, not "
