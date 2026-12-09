@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 
 import numpy as np
 import pandas as pd
@@ -87,7 +88,8 @@ LOGS = os.path.join(RESULTS, "logs")
 
 # Reference year for deriving age from birth year (sample-collection year; see PLAN_MM.md §0).
 AGE_REFERENCE_YEAR = 2024
-BIRTH_YEAR_COL = "godina_rodjenja_deteta"
+AGE_COL = "Godine"                           # age in years, recorded directly (current database)
+BIRTH_YEAR_COL = "godina_rodjenja_deteta"    # legacy: age = AGE_REFERENCE_YEAR - birth year
 SEX_COL = "pol_deteta_ispitanika"
 
 # Clinical questionnaire variable blocks (1-based positions in clinical.sav; PLAN_MM.md §0).
@@ -111,10 +113,22 @@ GIRBI_FACTORS = [
     "GIRBI_Bowel_Movement_Pain_Factor_1", "GIRBI_Aggressive_Disruptive_At_Mealtimes_Factor_2",
     "GIRBI_Particular_With_Food_Factor_3", "GIRBI_Abdominal_Pain_Upset_Stomach_Factor_4",
     "GIRBI_Refuses_Food_Factor_5", "GIRBI_Constipation_Encopresis_Factor_6",
-    "GIRBI_Motor_Other_Behaviors_Factor_7", "GIRBI_Total",
+    "GIRBI_Motor_Other_Behaviors_Factor_7",
+    # GIRBI_Total is NOT included: it is not the sum of the seven factors
+    # (r=0.97 but never exactly equal), so it cannot be reproduced from the
+    # item-level database, and it had only n=34 in the previous export anyway.
 ]
 # Clean continuous summary scores used as the clinical INTEGRATION block (PLAN_MM.md §5).
 CLINICAL_SCORE_BLOCK = SSDS_SCORES + SDQ_SCORES + GIRBI_FACTORS
+
+# The current database ships raw questionnaire items as named columns rather
+# than at fixed positions. Psychometric items are dropped from the univariate
+# testing family because their information is already in the derived scores
+# above, and 113 extra correlated tests would only dilute the FDR correction.
+# The 14 GI symptom items are NOT matched here: they are directly interpretable
+# symptoms (abdominal pain, diarrhoea, constipation) in a gut study, they are
+# new in this database, and 14 extra tests is a price worth paying for them.
+ITEM_COL_RE = re.compile(r"(ssds|sdq|obroci|ponasanja)_\d+")
 
 
 # --------------------------------------------------------------------------- #
@@ -153,7 +167,14 @@ def load_harmonized():
 
 
 def derive_age(clinical: pd.DataFrame) -> pd.Series:
-    """age = AGE_REFERENCE_YEAR - birth_year (blanks/unparseable -> NaN)."""
+    """Age in years (blanks/unparseable -> NaN).
+
+    The current clinical database records age directly (`Godine`); the earlier
+    one recorded only the birth year, from which age was derived. Prefer the
+    recorded age and fall back to the subtraction, so both layouts work.
+    """
+    if AGE_COL in clinical.columns:
+        return pd.to_numeric(clinical[AGE_COL], errors="coerce").rename("age")
     by = pd.to_numeric(clinical[BIRTH_YEAR_COL], errors="coerce")
     return (AGE_REFERENCE_YEAR - by).rename("age")
 
@@ -323,10 +344,11 @@ def classify_clinical_columns(clinical: pd.DataFrame):
 
     continuous, categorical, dropped = [], [], {}
     for i, c in enumerate(cols):
-        if c in ("group", "sex", "age", "_code_norm", "Šifra", "v1", "v2", "v3", BIRTH_YEAR_COL):
+        if c in ("group", "sex", "age", "_code_norm", "Šifra", "v1", "v2", "v3",
+                 BIRTH_YEAR_COL, AGE_COL):
             continue
-        if i in excluded_positions:
-            dropped[c] = "raw SSDS/SDQ item (excluded by plan)"
+        if i in excluded_positions or ITEM_COL_RE.fullmatch(c):
+            dropped[c] = "raw questionnaire item (the derived score is kept instead)"
             continue
         col = clinical[c]
         num = pd.to_numeric(col, errors="coerce")

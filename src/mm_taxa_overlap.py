@@ -175,7 +175,9 @@ def main():
              len(trows))
 
     presence_grid(multi_orig, [disp.get(norm(t), t) for t in multi_orig], rel.index, is_asd,
-                  {disp.get(norm(t), t): coef.get(norm(t), float("nan")) for t in multi_orig})
+                  {disp.get(norm(t), t): coef.get(norm(t), float("nan")) for t in multi_orig},
+                  called={disp.get(norm(t), t): " + ".join(
+                      m for m, v in sets3.items() if norm(t) in v) for t in multi_orig})
     log.info("3-method taxa overlap figure written -> %s", os.path.relpath(OUT, C.ROOT))
 
 
@@ -185,7 +187,7 @@ def _trunc(cmap, lo=0.30):
         cmap.name + "_t", cmap(np.linspace(lo, 1.0, 256)))
 
 
-def presence_grid(taxa, labels, samples, is_asd, coefs):
+def presence_grid(taxa, labels, samples, is_asd, coefs, called=None):
     """Sample-by-sample presence of the multi-method taxa, in Figure 6b's style.
 
     A q-value says a taxon differs; it does not say whether that rests on a broad
@@ -281,7 +283,8 @@ def presence_grid(taxa, labels, samples, is_asd, coefs):
     for t, lab in zip(taxa, labels):
         p = pres[t]
         v = M[t][p]
-        rows.append({"taxon": lab, "n_asd": int(p[is_asd].sum()),
+        rows.append({"taxon": lab, "called_by": (called or {}).get(lab, ""),
+                     "n_asd": int(p[is_asd].sum()),
                      "n_control": int(p[~is_asd].sum()),
                      "prev_asd_pct": round(100 * p[is_asd].mean(), 1),
                      "prev_control_pct": round(100 * p[~is_asd].mean(), 1),

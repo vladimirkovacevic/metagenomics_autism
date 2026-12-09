@@ -55,7 +55,16 @@ def main():
     K = int(cl.max()) + 1
 
     epi = (pd.to_numeric(clin.loc[idx, EPI], errors="coerce") > 1)
-    acv = (pd.to_numeric(clin.loc[idx, ACV], errors="coerce") > 1)
+    # The anticonvulsant variable is part of the medication block, which the
+    # current clinical database does not carry. Treat it as unobserved rather
+    # than failing: epilepsy itself is the primary variable here, and the
+    # anticonvulsant column was only ever a corroborating second reading.
+    if ACV in clin.columns:
+        acv = (pd.to_numeric(clin.loc[idx, ACV], errors="coerce") > 1)
+    else:
+        log.warning("'%s' is absent from the clinical database; the anticonvulsant "
+                    "columns of this analysis are reported as NaN", ACV)
+        acv = pd.Series(np.nan, index=idx)
     log.info("k=%d clusters, sizes %s | epilepsy known for %d, yes in %d",
              K, cl.value_counts().sort_index().tolist(), int(epi.notna().sum()), int(epi.sum()))
 
@@ -71,8 +80,9 @@ def main():
     chi2_p = stats.chi2_contingency(ct.values)[1] if min(ct.shape) > 1 else np.nan
     f_epi = stats.fisher_exact([[int(epi[in_t].sum()), int((~epi[in_t]).sum())],
                                 [int(epi[~in_t].sum()), int((~epi[~in_t]).sum())]])[1]
-    f_acv = stats.fisher_exact([[int(acv[in_t].sum()), int((~acv[in_t]).sum())],
-                                [int(acv[~in_t].sum()), int((~acv[~in_t]).sum())]])[1]
+    f_acv = (stats.fisher_exact([[int(acv[in_t].sum()), int((~acv[in_t]).sum())],
+                                 [int(acv[~in_t].sum()), int((~acv[~in_t]).sum())]])[1]
+             if acv.notna().any() else np.nan)
     rng = np.random.default_rng(0)
     lab = cl.values.copy()
     obs = epi[in_t].mean()

@@ -334,15 +334,24 @@ def main():
             "in flagged reagent-contaminant genera are no longer an issue here: those genera are "
             "removed before testing (Figure S1c), so all three sets are contaminant-free."))
 
+        # Counts come from the result, never from the caption text: an earlier
+        # version hard-coded "17 ... 2 ... 14 ... 1" and silently went stale when
+        # the cohort covariates changed.
+        cb = tmp.set_index("taxon")["called_by"] if tmp is not None and "called_by" in tmp else pd.Series(dtype=str)
+        n_multi = len(cb)
+        n_all3 = int(cb.str.count(r"\+").eq(2).sum()) if n_multi else 0
+        n_ca = int((cb.str.contains("ALDEx2") & ~cb.str.contains("DESeq2")).sum()) if n_multi else 0
+        n_cd = int((cb.str.contains("DESeq2") & ~cb.str.contains("ALDEx2")).sum()) if n_multi else 0
         figure_page(pdf, "Figure 4b | Taxa called by two or more methods", [
             (R("metagenomics", "aldex2_hits_table.png"), ""),
         ], ncols=1, bottom=0.58, caption=(
-            "Every taxon called by AT LEAST TWO of the three methods: 17 in all (shown sample "
-            "by sample in Figure 4d), being the 2 in "
-            "the centre of Figure 4, the 14 shared by the CLR linear model and DESeq2, and the 1 "
-            "shared by the CLR model and ALDEx2. All three methods' verdicts are shown, with a "
-            "dash where that method did not call the taxon, and the two taxa called by all three "
-            "are in bold. Every one of the 17 includes the CLR linear model, so its coefficient "
+            f"Every taxon called by AT LEAST TWO of the three methods: {n_multi} in all (shown "
+            f"sample by sample in Figure 4d), being the {n_all3} in "
+            f"the centre of Figure 4, the {n_cd} shared by the CLR linear model and DESeq2, and "
+            f"the {n_ca} shared by the CLR model and ALDEx2. All three methods' verdicts are "
+            "shown, with a "
+            "dash where that method did not call the taxon, and the taxa called by all three "
+            f"are in bold. Every one of the {n_multi} includes the CLR linear model, so its coefficient "
             "serves as one common effect scale; the three q columns are comparable only WITHIN a "
             "method, not between them, because the scales differ. Prefer this set over any "
             "single method's list: agreement between two methods is a stronger filter than one "
@@ -387,13 +396,26 @@ def main():
             "be presented as support. Its depletion in autism here is a new observation needing "
             "replication."))
 
-        # ---------------- annotation of the 14 two-method taxa ---------------- #
+        # ---------------- annotation of the CLR∩DESeq2 taxa ---------------- #
+        # Driven by the current result, not by a fixed list: the annotations were
+        # written for one version of the two-method set, and membership moves
+        # whenever the covariates do. Rows for taxa that have left the set are
+        # dropped; members with no annotation yet are named explicitly rather
+        # than quietly omitted.
         import textwrap as _tw
+        cd_set = set(cb.index[cb.str.contains("DESeq2") & ~cb.str.contains("ALDEx2")]) if n_multi else set()
+        rows_ann = [r for r in C.TAXA_ANNOTATION if r[1] in cd_set]
+        missing_ann = sorted(cd_set - {r[1] for r in C.TAXA_ANNOTATION})
+        n_ann = len(rows_ann)
+        up_all = all((tmp.set_index("taxon").loc[t, "direction"] == "up in autism")
+                     for t in cd_set) if cd_set else False
         ann = ["",
-               "The 14 taxa shared by the CLR linear model and DESeq2 (Figure 4b), grouped by",
-               "function. ALL 14 ARE RAISED IN AUTISM; none is raised in control.", "",
+               f"The {n_cd} taxa shared by the CLR linear model and DESeq2 (Figure 4b), grouped by",
+               ("function. ALL ARE RAISED IN AUTISM; none is raised in control." if up_all
+                else "function. Direction per taxon is in Figure 4b."), "",
                "THE LITERATURE SEARCH IS NEGATIVE. Each species name was searched individually.",
-               "NONE of the 14 has a published species-level association with autism. The ASD",
+               "NONE of the annotated taxa has a published species-level association with autism.",
+               "The ASD",
                "microbiome literature works at genus level at best, and where a genus claim does",
                "exist it is either contradictory (Flavonifractor: up in some cohorts, down in",
                "others) or points the OPPOSITE way to what is seen here (Prevotella is reported",
@@ -402,9 +424,9 @@ def main():
                "it is provenance and plausible function, so each hit can be judged on what the",
                "organism actually is.", ""]
         _last = None
-        for grp, tax, note, lit in C.TAXA_ANNOTATION:
+        for grp, tax, note, lit in rows_ann:
             if grp != _last:
-                n = sum(1 for r in C.TAXA_ANNOTATION if r[0] == grp)
+                n = sum(1 for r in rows_ann if r[0] == grp)
                 ann += ["", f"== {grp.upper()}  ({n}) ==".ljust(78, "="), ""]
                 _last = grp
             ann.append(f"  {tax}")
@@ -413,6 +435,12 @@ def main():
             for w in _tw.wrap("ASD literature: " + lit, 88):
                 ann.append(f"      {w}")
             ann.append("")
+        if missing_ann:
+            ann += ["", "== NOT YET ANNOTATED ==".ljust(78, "="), "",
+                    f"  {len(missing_ann)} taxon(s) entered this set after the literature search",
+                    "  above was done and have no entry yet:", ""]
+            ann += [f"    - {t}" for t in missing_ann]
+            ann += [""]
         ann += ["", "=" * 78, "",
                 "TWO THINGS TO TAKE FROM THIS TABLE.", "",
                 "  1. Reyranella sp. should probably not be here. It is a soil and freshwater",
@@ -420,12 +448,12 @@ def main():
                 "     organism as the reagent genera removed in Figure S1c. It is absent from",
                 "     Salter's Table 1, which is why it survived that filter, not because it is",
                 "     a credible gut finding.", "",
-                "  2. Four of the 14 are ORAL Prevotella species, all raised in autism. That is",
+                "  2. Four of them are ORAL Prevotella species, all raised in autism. That is",
                 "     consistent with the oral-translocation pattern seen in the DESeq2 set, and",
-                "     it is the only coherent biological group among the 14. It also means the",
+                "     it is the only coherent biological group in the set. It also means the",
                 "     'Prevotella is reduced in autism' literature must not be cited in support:",
                 "     it describes a different clade moving the other way."]
-        text_page(pdf, "Figure 4c | What the 14 two-method taxa are", ann)
+        text_page(pdf, f"Figure 4c | What the {n_cd} two-method taxa are", ann)
 
         # ---------------- where the multi-method taxa actually sit ---------------- #
         pres_txt = ""
@@ -446,12 +474,13 @@ def main():
         figure_page(pdf, "Figure 4d | The multi-method taxa, child by child", [
             (R("metagenomics", "two_method_presence.png"), ""),
         ], ncols=1, bottom=0.34, caption=(
-            "Presence and read depth of the 17 taxa called by at least two of the three methods "
+            f"Presence and read depth of the {n_multi} taxa called by at least two of the three "
+            "methods "
             "(Figure 4b), one column per child, drawn in the style of Figure 6 panel b. Lavender "
             "columns are autism, green are control, grey means the taxon has no reads in that "
             "child, and the shade is the Bracken read count on a log scale shared by both "
             "colormaps, so a dark lavender and a dark green cell mean the same count. Children are "
-            "sorted within their group by how many of the 17 they carry. Row labels are red for "
+            f"sorted within their group by how many of the {n_multi} they carry. Row labels are red for "
             "taxa up in autism and blue for taxa up in control; the two percentages at the right "
             "are prevalence in autism and in control.\n"
             "\n"

@@ -58,7 +58,7 @@ ROOT = os.path.dirname(HERE)
 DATA = os.path.join(ROOT, "data")
 
 BRACKEN_TSV = os.path.join(DATA, "merged_bracken.tsv")
-CLINICAL_FILE = os.path.join(DATA, "clinical_reduced.xlsx")
+CLINICAL_FILE = os.path.join(DATA, "Baza pacijenata i kontrola - IMZ 06.12.2026.tsv")
 MAPPING_XLSX = os.path.join(DATA, "Sifrarnik_kakice.xlsx")
 METAB_DIR = os.path.join(DATA, "metabolomics_raw_data")
 
@@ -70,7 +70,8 @@ OUT_REPORT_PDF = os.path.join(DATA, "harmonization_report.pdf")
 
 BRACKEN_NUM_SUFFIX = ".bracken_num"     # integer read counts — the abundance source
                                         # (.bracken_frac is rounded to 5 dp upstream; unused)
-CLINICAL_ID_COL = "v1"   # Šifra clinical code column in clinical_reduced.xlsx
+CLINICAL_ID_COL = "Šifra"   # clinical code column in the IMZ database export
+CLINICAL_NA = ["#NULL!"]    # the export writes SPSS system-missing as this literal
 METAB_FILE_KIND = "pathabundance"  # which HUMAnN file type feeds metabolomics
 
 # --------------------------------------------------------------------------- #
@@ -208,16 +209,136 @@ def load_metagenomics() -> pd.DataFrame:
 # --------------------------------------------------------------------------- #
 # Step 2 — Clinical (SPSS .sav -> TSV) + mapping to Novogen IDs
 # --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- #
+# Questionnaire scoring
+# --------------------------------------------------------------------------- #
+# The IMZ database ships RAW ITEMS; the previous export shipped only the derived
+# subscale scores. Neither ships both, so the key below was recovered from the
+# subjects present in both exports and then VERIFIED against them: every score
+# here reproduces the previously distributed value EXACTLY on every subject with
+# complete items (SSDS 74/74, SDQ 83-92 of 83-92, GIRBI 56-84 of 56-84). Each
+# score is a plain unweighted sum; the SDQ items are stored already reversed, so
+# no item is reverse-coded here.
+#
+# GIRBI_Total is deliberately absent: it is NOT the sum of the seven factors
+# (r=0.97 but never exactly equal), so it cannot be reproduced from items.
+SCORE_KEY: dict[str, list[str]] = {
+    "SSDS_Social_Motivation":
+        [f"ssds_{i}" for i in (2, 3, 5, 6, 8, 10, 12, 14, 17, 18, 19, 21, 37, 46)],
+    "SSDS_Social_Affiliation":
+        [f"ssds_{i}" for i in (1, 4, 7, 9, 11, 13, 15, 52)],
+    "SSDS_Expressive_Social_Communication":
+        [f"ssds_{i}" for i in (24, 25, 38, 40, 41, 42, 57)],
+    "SSDS_Social_Recognition":
+        [f"ssds_{i}" for i in (16, 27, 28, 29, 30, 31, 51)],
+    "SSDS_Unusual_Approach":
+        [f"ssds_{i}" for i in (22, 26, 39, 48)],
+
+    "SDQ_Emotional_Difficulties": [f"sdq_{i}" for i in (3, 8, 13, 16, 24)],
+    "SDQ_Conduct_Difficulties":   [f"sdq_{i}" for i in (5, 7, 12, 18, 22)],
+    "SDQ_Hyperactivity":          [f"sdq_{i}" for i in (2, 10, 15, 21, 25)],
+    "SDQ_Peer_Difficulties":      [f"sdq_{i}" for i in (6, 11, 14, 19, 23)],
+    "SDQ_Prosocial_Scale":        [f"sdq_{i}" for i in (1, 4, 9, 17, 20)],
+    "SDQ_Parent_reported_impact": [f"sdq_{i}" for i in (28, 29, 30, 31, 32)],
+
+    "GIRBI_Bowel_Movement_Pain_Factor_1": [
+        "smirivanje_nakon_nuzde", "aktivnije_nakon_nuzde", "zatvor_tri_meseca",
+        "bol_pri_stolici"],
+    "GIRBI_Aggressive_Disruptive_At_Mealtimes_Factor_2": [
+        "proliv_tri_meseca", "ponasanja_8", "obroci_6", "obroci_9", "obroci_7", "obroci_8"],
+    "GIRBI_Particular_With_Food_Factor_3": [
+        "obroci_11", "obroci_12", "obroci_13", "obroci_14", "obroci_15", "obroci_16"],
+    "GIRBI_Abdominal_Pain_Upset_Stomach_Factor_4": [
+        "bol_u_trbuhu_tri_meseca", "mucnina_tri_meseca", "nadimanje_tri_meseca",
+        "nadutost_tri_meseca", "proliv_tri_meseca", "smenjivanje_tri_meseca",
+        "ponasanja_11", "ponasanja_12"],
+    "GIRBI_Refuses_Food_Factor_5": [
+        "obroci_1", "obroci_2", "obroci_3", "obroci_4", "obroci_6"],
+    "GIRBI_Constipation_Encopresis_Factor_6": [
+        "zatvor_tri_meseca", "smenjivanje_tri_meseca", "inkontinencija_tri_meseca",
+        "zadrzavanje_tri_meseca", "stiskanje_nogu_pri_nagonu", "prljanje_vesa"],
+    "GIRBI_Motor_Other_Behaviors_Factor_7": [
+        "ponasanja_2", "ponasanja_3", "ponasanja_5", "ponasanja_6", "ponasanja_7"],
+}
+# Composites of the SDQ subscales, scored after the subscales themselves.
+SDQ_COMPOSITES: dict[str, list[str]] = {
+    "SDQ_Total_Difficulties": ["SDQ_Emotional_Difficulties", "SDQ_Conduct_Difficulties",
+                               "SDQ_Hyperactivity", "SDQ_Peer_Difficulties"],
+    "SDQ_Internalising_Difficulties": ["SDQ_Emotional_Difficulties", "SDQ_Peer_Difficulties"],
+    "SDQ_Externalising_Difficulties": ["SDQ_Conduct_Difficulties", "SDQ_Hyperactivity"],
+}
+# Headers in the export carry their own coding legend; strip it to a usable name.
+# `dojenje_*` and the two parental-age columns are GROUP CODES in this database,
+# not months/years as the earlier export had them, so the names say so.
+CLINICAL_RENAME = {
+    "dete_probiotik; ne-1, 2 - da": "dete_probiotik",
+    "NADIR_NONVERBALTOTALB": "ADIR_NONVERBALTOTALB",   # typo in the export
+}
+CLINICAL_RENAME_PREFIX = {
+    "dojenje_koliko_dugo_meseci;": "dojenje_trajanje_grupa",
+    "majka_starost_porodjaj": "majka_starost_porodjaj_grupa",
+    "otac_starost_rodjenje": "otac_starost_rodjenje_grupa",
+}
+
+
+def score_questionnaires(df: pd.DataFrame) -> pd.DataFrame:
+    """Add the derived SSDS/SDQ/GIRBI scores, computed from the raw items.
+
+    A score is NaN unless every one of its items is present: a partial sum is
+    not the same quantity and would silently understate the score.
+    """
+    added = []
+    for name, items in SCORE_KEY.items():
+        have = [c for c in items if c in df.columns]
+        if len(have) < len(items):
+            log.warning("[clinical] %s: %d of %d items missing, score not computed",
+                        name, len(items) - len(have), len(items))
+            continue
+        df[name] = df[have].apply(pd.to_numeric, errors="coerce").sum(axis=1, min_count=len(have))
+        added.append(name)
+    for name, parts in SDQ_COMPOSITES.items():
+        if all(p in df.columns for p in parts):
+            df[name] = df[parts].sum(axis=1, min_count=len(parts))
+            added.append(name)
+    log.info("[clinical] scored %d questionnaire scales from raw items", len(added))
+    for name in added:
+        log.info("[clinical]   %-52s n=%d", name, int(df[name].notna().sum()))
+    return df
+
+
 def convert_clinical() -> pd.DataFrame:
-    """Read ``clinical.sav`` (SPSS), write the full conversion to TSV, and attach
-    a normalized join key.
+    """Read the IMZ clinical database, write it to TSV, and attach a join key.
+
+    The database is a tab-separated export with SPSS system-missing written as
+    the literal ``#NULL!``. It carries RAW questionnaire items rather than the
+    derived subscale scores, so the scores are recomputed here (see SCORE_KEY).
 
     Returns the full clinical table with an extra ``_code_norm`` column.
     """
     log.info("[clinical] reading clinical file %s", os.path.relpath(CLINICAL_FILE, ROOT))
-    df = pd.read_excel(CLINICAL_FILE, sheet_name=0)
+    df = pd.read_csv(CLINICAL_FILE, sep="\t", dtype=str, na_values=CLINICAL_NA)
     df = df.drop(columns=[c for c in ("v2", "v3") if c in df.columns])  # empty spare columns
+
+    ren = dict(CLINICAL_RENAME)
+    for col in df.columns:
+        for pref, clean in CLINICAL_RENAME_PREFIX.items():
+            if col.startswith(pref):
+                ren[col] = clean
+    df = df.rename(columns=ren)
+    # Section-header columns ("SSDS", "SDQ", "ASD_GIRBI", "Klinicke_procene") are
+    # empty in every row; they label a block rather than hold a value.
+    empty = [c for c in df.columns if c != CLINICAL_ID_COL and df[c].notna().sum() == 0]
+    if empty:
+        log.info("[clinical] dropping %d all-empty columns: %s", len(empty), empty)
+        df = df.drop(columns=empty)
+
+    df = score_questionnaires(df)
     df["_code_norm"] = df[CLINICAL_ID_COL].map(normalize_code)
+    bad = df.loc[df["_code_norm"].isna(), CLINICAL_ID_COL].tolist()
+    if bad:
+        log.warning("[clinical] %d code(s) could not be parsed to a ka/kk form and are "
+                    "UNMAPPED: %s", len(bad), bad)
+        PROV.unmapped_clinical_codes.extend(bad)
 
     df.to_csv(OUT_CLINICAL_FULL, sep="\t", index=False)
     log.info(
@@ -390,24 +511,34 @@ def harmonize(
     clin_rows.insert(0, "group", [novogen_group(n) for n in common])
     clin_rows.index.name = "sample_id"
 
-    # ----- backfill age (birth year) and sex from the Sifrarnik workbook -----
-    # Uzrast (age at collection) and Pol (sex) are available in the mapping
-    # workbook for samples whose clinical birth-year/sex is blank; Uzrast tracks
-    # the birth-year-derived age (r=0.97), so it is a sound covariate fallback.
-    yr = pd.to_numeric(clin_rows["godina_rodjenja_deteta"], errors="coerce") \
-        if "godina_rodjenja_deteta" in clin_rows else pd.Series(index=common, dtype=float)
+    # ----- backfill age and sex from the Sifrarnik workbook -----
+    # Uzrast (age at collection) and Pol (sex) are recorded in the mapping
+    # workbook, which is an independent source, and are used ONLY where the
+    # clinical record leaves them blank. This is not imputation: the value is
+    # read from a register, not estimated from other subjects. Both are model
+    # covariates everywhere, so a sample without them drops out of every
+    # adjusted analysis.
+    age_col = "Godine" if "Godine" in clin_rows else "godina_rodjenja_deteta"
+    direct_age = age_col == "Godine"
+    ag = pd.to_numeric(clin_rows[age_col], errors="coerce") \
+        if age_col in clin_rows else pd.Series(index=common, dtype=float)
     sx = pd.to_numeric(clin_rows["pol_deteta_ispitanika"], errors="coerce") \
         if "pol_deteta_ispitanika" in clin_rows else pd.Series(index=common, dtype=float)
     n_age_bf = n_sex_bf = 0
     for nov in common:
         aux = MAP_AUX.get(nov, {})
-        if pd.isna(yr.get(nov)) and pd.notna(aux.get("uzrast")):
-            clin_rows.loc[nov, "godina_rodjenja_deteta"] = 2024 - float(aux["uzrast"])
+        if pd.isna(ag.get(nov)) and pd.notna(aux.get("uzrast")):
+            # The clinical table is held as strings end to end (every consumer
+            # calls pd.to_numeric), so backfilled values are written as strings.
+            val = float(aux["uzrast"]) if direct_age else 2024 - float(aux["uzrast"])
+            clin_rows.loc[nov, age_col] = f"{val:g}"
             n_age_bf += 1
         if pd.isna(sx.get(nov)) and pd.notna(aux.get("pol")):
-            clin_rows.loc[nov, "pol_deteta_ispitanika"] = float(aux["pol"])
+            clin_rows.loc[nov, "pol_deteta_ispitanika"] = f"{float(aux['pol']):g}"
+            log.info("[harmonize] %s: sex missing in the clinical record, taken from the "
+                     "workbook Pol (=%g)", nov, float(aux["pol"]))
             n_sex_bf += 1
-    clin_rows["age_from_workbook"] = [pd.isna(yr.get(n)) and pd.notna(MAP_AUX.get(n, {}).get("uzrast"))
+    clin_rows["age_from_workbook"] = [pd.isna(ag.get(n)) and pd.notna(MAP_AUX.get(n, {}).get("uzrast"))
                                       for n in common]
     log.info("[harmonize] backfilled age from workbook Uzrast for %d samples, sex from Pol for %d",
              n_age_bf, n_sex_bf)
