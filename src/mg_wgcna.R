@@ -144,13 +144,22 @@ run_wgcna <- function(datExpr, traits, tag, title, cor_method = "pearson") {
   # With many traits a modules-by-traits heatmap becomes extremely wide and is
   # unreadable once embedded as a report panel, so transpose it: traits down the
   # rows, modules across the columns.
-  flip <- ncol(mtc) > 6
-  M <- if (flip) t(mtc) else mtc
+  # Traits are displayed in ascending order of their BEST p across the modules,
+  # so the panel reads top-down from the strongest association to the weakest
+  # and matches the ranking table. Display order only: r, p and q are computed
+  # over the whole grid and the CSVs keep the input order.
+  trait_ord <- order(apply(mtp, 2, min))
+  mtc_d <- mtc[, trait_ord, drop = FALSE]
+  mtp_d <- mtp[, trait_ord, drop = FALSE]
+  mtq_d <- mtq[, trait_ord, drop = FALSE]
+
+  flip <- ncol(mtc_d) > 6
+  M <- if (flip) t(mtc_d) else mtc_d
   # Carry each trait's n into its label: the scores are unequally observed and
   # a reader comparing two rows needs to see that.
-  lab_n <- sprintf("%s (n=%d)", colnames(mtc), n_obs[1, ])
-  P <- if (flip) t(mtp) else mtp
-  Q <- if (flip) t(mtq) else mtq
+  lab_n <- sprintf("%s (n=%d)", colnames(mtc_d), n_obs[1, trait_ord])
+  P <- if (flip) t(mtp_d) else mtp_d
+  Q <- if (flip) t(mtq_d) else mtq_d
   txt <- paste0(signif(M, 2), "\n(", signif(P, 1), ")")
   dim(txt) <- dim(M)
   # With many traits one tall strip renders as a sliver on the report page, so

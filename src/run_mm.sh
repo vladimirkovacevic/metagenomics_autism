@@ -28,6 +28,7 @@ echo "[13f/14] WGCNA co-abundance (R)";      Rscript src/mg_wgcna.R
 echo "[13g/14] adonis2 + betadisper (R)";    Rscript src/mg_betadiv.R
 echo "[13h/14] methanogen carriage";         $PY src/mg_methanogen.py
 echo "[13h2/14] methanogen overview fig";  $PY src/mg_methanogen_overview.py
+echo "[13f2/14] WGCNA result tables";        $PY src/mg_wgcna_tables.py
 echo "[13i/14] WGCNA factor clustering";     $PY src/mg_wgcna_clusters.py
 echo "[13j/14] within-group diversity";      $PY src/mg_diversity_within.py
 echo "[13k/14] developmental trajectories";  $PY src/mg_developmental.py

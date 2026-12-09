@@ -30,21 +30,6 @@ log = C.get_logger("mg_report")
 OUT_PDF = os.path.join(C.DATA, "metagenomics_report.pdf")
 
 
-def _trait_rank_lines(rk, top=15):
-    """The trait ranking as a fixed-width block for a text page."""
-    if rk is None or not len(rk):
-        return ["  (ranking unavailable)"]
-    hdr = f"  {'#':>2}  {'clinical variable':<44}{'n':>4}  {'module':<12}{'rho':>7}{'raw p':>9}{'q':>7}"
-    out = [hdr, "  " + "-" * (len(hdr) - 2)]
-    for r in rk.head(top).itertuples():
-        out.append(f"  {int(r.rank):>2}  {str(r.clinical_variable)[:44]:<44}{int(r.n):>4}  "
-                   f"{str(r.best_module):<12}{r.rho:>+7.2f}{r.raw_p:>9.4f}{r.q_BH:>7.2f}")
-    n05 = int((rk["raw_p"] < 0.05).sum())
-    out.append("")
-    out.append(f"  {n05} of {len(rk)} traits reach raw p<0.05 for some module; 0 reach q<0.05.")
-    return out
-
-
 def _n_sig(df, col, thr=0.05):
     return int((df[col] < thr).sum()) if df is not None and col in df else 0
 
@@ -790,7 +775,6 @@ def main():
         # Every number in these two pages is read from the grid, never typed in:
         # the trait set moves whenever the clinical database or the >=50%-observed
         # rule does, and a hard-coded count goes stale silently.
-        w_rank = read_csv(R("metagenomics", "wgcna", "asd_trait_ranking.csv"))
         wq = read_csv(R("metagenomics", "wgcna", "asd_module_trait_q.csv"), index_col=0)
         wp = read_csv(R("metagenomics", "wgcna", "asd_module_trait_p.csv"), index_col=0)
         if wp is not None and wq is not None:
@@ -799,15 +783,41 @@ def main():
             wg = dict(traits=wp.shape[1], mods=wp.shape[0], cells=wp.size,
                       minp=float(wp.values.min()), minq=float(wq.values.min()),
                       nom=int((wp.values < 0.05).sum()), exp=0.05 * wp.size,
+                      nom_tr=int((wp.min(axis=0) < 0.05).sum()),
                       best=f"{wp.index[_mi[0]]} vs {wp.columns[_mi[1]]}")
         else:
             wg = dict(traits=0, mods=0, cells=0, minp=float("nan"), minq=float("nan"),
-                      nom=0, exp=0.0, best="n/a")
+                      nom=0, exp=0.0, nom_tr=0, best="n/a")
 
-        # Figure 13 is split: the grid is wide and renders as a sliver if it has
-        # to share a page with the methods text, so the panel gets the page and
-        # the reasoning follows on its own.
-        figure_page(pdf, "Figure 13 | WGCNA module-trait relationships — ASD samples only", [
+        # Figure 13 is three pages. 13a is the answer most readers want (which
+        # clinical variable, which module, how strong); 13b is the full grid the
+        # ranking comes from; 13c says what a module actually contains, without
+        # which "MEblue" is an opaque label. The methods text follows 13b.
+        figure_page(pdf, "Figure 13a | Clinical variables ranked by their strongest module", [
+            (R("metagenomics", "wgcna", "asd_trait_ranking_table.png"), ""),
+        ], ncols=1, bottom=0.30, caption=(
+            f"Each of the {wg['traits']} clinical variables paired with the module it "
+            "correlates best with, ordered by that pair's p — the smallest of its four "
+            "module p-values. This is the same order the rows of Figure 13b use, so the two "
+            "panels can be read together. Module colours are WGCNA's own naming: a module is "
+            "NAMED after a colour, so the chip is an identity label and carries none of the "
+            "red/up, blue/down meaning used elsewhere in this report.\n"
+            "\n"
+            "THE p COLUMN IS UNCORRECTED and is shown so the strength of each individual test "
+            f"is visible. The q column is what judges significance. {wg['nom_tr']} of "
+            f"{wg['traits']} variables reach raw p<0.05 for some module; NONE reaches q<0.05, "
+            f"the smallest being {wg['minq']:.2f}. Rows that do not clear raw p<0.05 are "
+            "greyed, and the top 25 are drawn — the full ranking is the asd_trait_ranking "
+            "sheet of wgcna.xlsx.\n"
+            "\n"
+            "The grouping worth noticing is not any single row. Five of the top fourteen are "
+            "GI symptoms — faecal incontinence, constipation, pain on defaecation, stool "
+            "retention and the GIRBI bowel-pain factor — and four of those point at the SAME "
+            "module with the SAME sign. They are correlated measures of one complaint rather "
+            "than five findings, so this is a hypothesis to test properly (one pre-specified "
+            "GI composite against that module), not a result."))
+
+        figure_page(pdf, "Figure 13b | WGCNA module-trait relationships — ASD samples only", [
             (R("metagenomics", "wgcna", "asd_module_trait.png"), ""),
         ], ncols=1, bottom=0.14, caption=(
             "The same adapted WGCNA restricted to the autism samples, correlated against EVERY "
@@ -818,6 +828,37 @@ def main():
             "computed over the whole grid, and the title reports the smallest BH-FDR q across "
             "all of it. How the traits were chosen, why Spearman, and what the enlarged family "
             "costs are on the next page."))
+
+        figure_page(pdf, "Figure 13c | What is inside each module", [
+            (R("metagenomics", "wgcna", "asd_module_members.png"), ""),
+        ], ncols=1, bottom=0.32, caption=(
+            "The taxa belonging to each real module, ranked by kME — the taxon's correlation "
+            "with its own module eigentaxon — so the top of each column is that module's hub. "
+            "Colours are the module names again, not values.\n"
+            "\n"
+            "THE MODULES ARE ALMOST GENUS-PURE, which is what makes them interpretable. "
+            "MEturquoise is Faecalibacterium and nothing else: 15 strains of the main "
+            "butyrate producer of the human colon, reported against several reference genomes. "
+            "MEbrown is Bacteroides with its close relatives Parabacteroides and Phocaeicola — "
+            "the fibre-degrading generalists. MEblue is the ORAL set: Streptococcus salivarius, "
+            "parasanguinis, sanguinis and mitis together with Actinomyces oris, Schaalia "
+            "odontolytica, Veillonella parvula and Haemophilus parainfluenzae, all normal "
+            "inhabitants of the mouth and upper airway. It is the same oral signature that "
+            "appears in the differential sets, recovered here from co-abundance alone, with no "
+            "knowledge of diagnosis.\n"
+            "\n"
+            "That purity is also a caution. A module made of one genus reported against many "
+            "reference genomes is partly a mapping artefact: Bracken distributes reads among "
+            "closely related references, so strains of the same organism co-vary by "
+            "construction. The oral module is the exception — it spans four genera that have "
+            "no reason to co-vary except by arriving together — which is why it is the only "
+            "one of the three that reads as a biological programme rather than a reference "
+            "set.\n"
+            "\n"
+            "The grey bin is not shown. It holds the 210 of 252 taxa that joined no module and "
+            "is a leftover, not a programme; MEgrey nonetheless appears in Figures 13a and 13b "
+            "because its eigentaxon is still computed, and a correlation with it should be "
+            "read as 'correlates with the unassigned remainder', which is rarely meaningful."))
 
         text_page(pdf, "Figure 13 (continued) | Traits, test and multiplicity", _tw.wrap(
             "WHICH CLINICAL VARIABLES ARE HERE. Every analysis-ready clinical variable, not "
@@ -855,10 +896,9 @@ def main():
             "READ THE CELL NUMBERS CORRECTLY. The number in brackets under each rho in the "
             "panel is the RAW p, uncorrected. It is there so the reader can see the strength "
             "of each individual test, not to be read as significance: with 260 cells a raw p "
-            "of 0.007 corresponds to a q of 0.41. NO CELL IN THE GRID HAS q<0.05. The table "
-            "below ranks every trait by its strongest module and prints both, so the two are "
+            "of 0.007 corresponds to a q of 0.41. NO CELL IN THE GRID HAS q<0.05. Figure "
+            "13a ranks every trait by its strongest module and prints both, so the two are "
             "never confused.", 92)
-            + [""] + _trait_rank_lines(w_rank)
             + [""] + _tw.wrap(
             "The full table is exported to data/wgcna.xlsx (sheets asd_module_trait_cor / _p / "
             "_q and asd_trait_ranking), together with the taxon-to-module assignment "
