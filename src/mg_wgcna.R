@@ -122,6 +122,25 @@ run_wgcna <- function(datExpr, traits, tag, title, cor_method = "pearson") {
   write.csv(mtq, file.path(OUT, sprintf("%s_module_trait_q.csv", tag)))
   write.csv(MEs, file.path(OUT, sprintf("%s_eigentaxa.csv", tag)))
 
+  # Traits ranked by their best module, so the reader does not have to scan the
+  # grid by eye for the strongest associations. raw_p and q_BH are both given:
+  # the heatmap cells print the RAW p, and only q judges significance.
+  best_i <- apply(mtp, 2, which.min)
+  rank_df <- data.frame(
+    clinical_variable = colnames(mtp),
+    n = as.integer(n_obs[1, ]),
+    best_module = rownames(mtp)[best_i],
+    rho = round(mtc[cbind(best_i, seq_len(ncol(mtc)))], 3),
+    raw_p = signif(mtp[cbind(best_i, seq_len(ncol(mtp)))], 4),
+    q_BH = round(mtq[cbind(best_i, seq_len(ncol(mtq)))], 3),
+    row.names = NULL)
+  rank_df <- rank_df[order(rank_df$raw_p), ]
+  rank_df$rank <- seq_len(nrow(rank_df))
+  rank_df <- rank_df[, c("rank", setdiff(colnames(rank_df), "rank"))]
+  write.csv(rank_df, file.path(OUT, sprintf("%s_trait_ranking.csv", tag)), row.names = FALSE)
+  log("[%s] traits with raw p<0.05 for some module: %d of %d; with q<0.05: %d",
+      tag, sum(rank_df$raw_p < 0.05), nrow(rank_df), sum(rank_df$q_BH < 0.05))
+
   # With many traits a modules-by-traits heatmap becomes extremely wide and is
   # unreadable once embedded as a report panel, so transpose it: traits down the
   # rows, modules across the columns.
@@ -156,7 +175,7 @@ run_wgcna <- function(datExpr, traits, tag, title, cor_method = "pearson") {
                    cex.text = if (flip) 0.70 else 0.88, cex.lab = if (flip) 0.82 else 1.0,
                    zlim = c(-1, 1),
                    main = if (b == 1)
-                     sprintf("%s: module eigentaxa vs traits (%s)\nr (p); BH-FDR min q = %.3g over all %d cells",
+                     sprintf("%s: module eigentaxa vs traits (%s)\nrho (RAW p, NOT corrected); smallest BH-FDR q = %.3g over all %d cells",
                              title, cor_method, min(mtq), length(mtq)) else "")
   }
   dev.off()

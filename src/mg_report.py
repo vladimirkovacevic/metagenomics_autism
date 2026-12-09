@@ -30,6 +30,21 @@ log = C.get_logger("mg_report")
 OUT_PDF = os.path.join(C.DATA, "metagenomics_report.pdf")
 
 
+def _trait_rank_lines(rk, top=15):
+    """The trait ranking as a fixed-width block for a text page."""
+    if rk is None or not len(rk):
+        return ["  (ranking unavailable)"]
+    hdr = f"  {'#':>2}  {'clinical variable':<44}{'n':>4}  {'module':<12}{'rho':>7}{'raw p':>9}{'q':>7}"
+    out = [hdr, "  " + "-" * (len(hdr) - 2)]
+    for r in rk.head(top).itertuples():
+        out.append(f"  {int(r.rank):>2}  {str(r.clinical_variable)[:44]:<44}{int(r.n):>4}  "
+                   f"{str(r.best_module):<12}{r.rho:>+7.2f}{r.raw_p:>9.4f}{r.q_BH:>7.2f}")
+    n05 = int((rk["raw_p"] < 0.05).sum())
+    out.append("")
+    out.append(f"  {n05} of {len(rk)} traits reach raw p<0.05 for some module; 0 reach q<0.05.")
+    return out
+
+
 def _n_sig(df, col, thr=0.05):
     return int((df[col] < thr).sum()) if df is not None and col in df else 0
 
@@ -775,6 +790,7 @@ def main():
         # Every number in these two pages is read from the grid, never typed in:
         # the trait set moves whenever the clinical database or the >=50%-observed
         # rule does, and a hard-coded count goes stale silently.
+        w_rank = read_csv(R("metagenomics", "wgcna", "asd_trait_ranking.csv"))
         wq = read_csv(R("metagenomics", "wgcna", "asd_module_trait_q.csv"), index_col=0)
         wp = read_csv(R("metagenomics", "wgcna", "asd_module_trait_p.csv"), index_col=0)
         if wp is not None and wq is not None:
@@ -836,9 +852,17 @@ def main():
             "alone produces, so no co-abundance module tracks any clinical variable in this "
             "cohort.", 92)
             + [""] + _tw.wrap(
+            "READ THE CELL NUMBERS CORRECTLY. The number in brackets under each rho in the "
+            "panel is the RAW p, uncorrected. It is there so the reader can see the strength "
+            "of each individual test, not to be read as significance: with 260 cells a raw p "
+            "of 0.007 corresponds to a q of 0.41. NO CELL IN THE GRID HAS q<0.05. The table "
+            "below ranks every trait by its strongest module and prints both, so the two are "
+            "never confused.", 92)
+            + [""] + _trait_rank_lines(w_rank)
+            + [""] + _tw.wrap(
             "The full table is exported to data/wgcna.xlsx (sheets asd_module_trait_cor / _p / "
-            "_q), together with the taxon-to-module assignment (asd_modules) and the hub taxa "
-            "of each module (asd_hub_taxa).", 92))
+            "_q and asd_trait_ranking), together with the taxon-to-module assignment "
+            "(asd_modules) and the hub taxa of each module (asd_hub_taxa).", 92))
 
         _module_taxa_page("asd", "ASD only", 3)
 

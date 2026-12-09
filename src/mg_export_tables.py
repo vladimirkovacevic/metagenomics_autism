@@ -255,7 +255,8 @@ def export_wgcna():
     with pd.ExcelWriter(WGCNA_XLSX, engine="openpyxl") as xl:
         xl.book.create_sheet("README")
         for tag, label in [("all", "all samples"), ("asd", "ASD subset")]:
-            for kind, desc in [("cor", "Pearson r"), ("p", "p-value"), ("q", "BH-FDR q")]:
+            for kind, desc in [("cor", "correlation coefficient"),
+                               ("p", "RAW p-value (not corrected)"), ("q", "BH-FDR q")]:
                 df = _read("metagenomics", "wgcna", f"{tag}_module_trait_{kind}.csv",
                            index_col=0)
                 if df is not None:
@@ -273,6 +274,13 @@ def export_wgcna():
                          .sort_values(ascending=False).reset_index())
                 _sheet(xl, f"{tag}_module_sizes", sizes)
                 rows_readme.append((f"{tag}_module_sizes", f"taxa per module, {label}"))
+            rk = _read("metagenomics", "wgcna", f"{tag}_trait_ranking.csv")
+            if _sheet(xl, f"{tag}_trait_ranking", rk):
+                rows_readme.append((f"{tag}_trait_ranking",
+                                    f"every trait ranked by its strongest module, {label}: "
+                                    f"the module it pairs best with, that pair's rho, its RAW "
+                                    f"p and its BH-FDR q. The heatmap panel prints the raw p "
+                                    f"under each cell; only q judges significance."))
             hubs = _read("metagenomics", "wgcna", f"{tag}_hub_taxa.csv")
             if _sheet(xl, f"{tag}_hub_taxa", hubs):
                 rows_readme.append((f"{tag}_hub_taxa",
@@ -287,8 +295,11 @@ def export_wgcna():
                 f"relaxed >={MIN_READS}-reads-in->={MIN_READ_PREV*100:g}% set used for the differential tests in "
                 f"diff_taxa.xlsx. Co-abundance correlations between taxa that are zero in "
                 f">90% of samples are driven by the shared zeros rather than by co-variation.",
-                "Module-trait p-values are per cell; the q sheets carry the BH-FDR "
-                "correction across the whole module x trait grid. Use the q sheets.",
+                "Module-trait p-values are per cell and UNCORRECTED, and that is what "
+                "the heatmap panel prints under each cell. The q sheets carry the BH-FDR "
+                "correction across the whole module x trait grid; judge significance by "
+                "those. The ASD run correlates every clinical variable with Spearman, so "
+                "its grid is large and the gap between p and q is correspondingly wide.",
                 ""]})
         pd.concat([hdr, pd.DataFrame(rows_readme, columns=["sheet", "contents"])],
                   ignore_index=True).to_excel(xl, sheet_name="README", index=False)
