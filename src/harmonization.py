@@ -274,6 +274,23 @@ CLINICAL_RENAME = {
     "dete_probiotik; ne-1, 2 - da": "dete_probiotik",
     "NADIR_NONVERBALTOTALB": "ADIR_NONVERBALTOTALB",   # typo in the export
 }
+# Codes that mean "I don't know", not a value. From the SPSS codebook of
+# clinical.sav, which labels these variables {1: Ne, 2: Da, 3: "Nisam siguran/na"};
+# the questionnaire items that share the codebook were already recoded to 0/1 in
+# this export, which is why only the diagnosis block is listed. Treating 3 as an
+# ordered third level would rank "not sure" above "yes", and the long-standing
+# ">1 means yes" convention counted it AS yes: 12 of the 36 ADHD "cases" in the
+# autism arm were parents who said they were not sure.
+UNSURE_AS_MISSING = [
+    "gi_poremecaj", "epilepsija", "intel_ometenost", "adhd", "poremecaj_senz_obrade",
+    "anksiozni_poremecaji", "okp", "tikovi_turet", "depresija", "bap",
+    "poremecaj_spavanja", "autoimunski_poremecaj", "alergije_astma", "drugo",
+]
+UNSURE_CODE = "3"
+# "da, ali ne zna koliko" in the breastfeeding-duration question: a yes with an
+# unknown duration, so it cannot sit at the top of a 1-6 duration scale.
+UNKNOWN_DURATION = ("dojenje_trajanje_grupa", "7")
+
 CLINICAL_RENAME_PREFIX = {
     "dojenje_koliko_dugo_meseci;": "dojenje_trajanje_grupa",
     "majka_starost_porodjaj": "majka_starost_porodjaj_grupa",
@@ -331,6 +348,29 @@ def convert_clinical() -> pd.DataFrame:
     if empty:
         log.info("[clinical] dropping %d all-empty columns: %s", len(empty), empty)
         df = df.drop(columns=empty)
+
+    # "Not sure" is a missing answer, not a value. Only applied where the column
+    # still uses the 1/2/3 coding, so a future export that recodes to 0/1 is left
+    # alone rather than silently losing its highest level.
+    for col in UNSURE_AS_MISSING:
+        if col not in df.columns:
+            continue
+        obs = set(df[col].dropna().unique())
+        if not obs <= {"1", "2", "3", "1.0", "2.0", "3.0"}:
+            log.warning("[clinical] %s has values %s, not the 1/2/3 coding; "
+                        "'not sure' recoding skipped", col, sorted(obs)[:6])
+            continue
+        n = int((df[col] == UNSURE_CODE).sum())
+        if n:
+            df.loc[df[col] == UNSURE_CODE, col] = pd.NA
+            log.info("[clinical] %s: %d 'Nisam siguran/na' answer(s) set to missing", col, n)
+    dcol, dcode = UNKNOWN_DURATION
+    if dcol in df.columns:
+        n = int((df[dcol] == dcode).sum())
+        if n:
+            df.loc[df[dcol] == dcode, dcol] = pd.NA
+            log.info("[clinical] %s: %d 'breastfed, duration unknown' answer(s) set to missing",
+                     dcol, n)
 
     df = score_questionnaires(df)
     df["_code_norm"] = df[CLINICAL_ID_COL].map(normalize_code)

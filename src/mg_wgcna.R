@@ -43,7 +43,7 @@ POWERS <- 1:20
 MIN_MOD <- 8
 MERGE_H <- 0.25
 
-run_wgcna <- function(datExpr, traits, tag, title) {
+run_wgcna <- function(datExpr, traits, tag, title, cor_method = "pearson") {
   gg <- goodSamplesGenes(datExpr, verbose = 0)
   if (!gg$allOK) {
     datExpr <- datExpr[gg$goodSamples, gg$goodGenes, drop = FALSE]
@@ -103,7 +103,7 @@ run_wgcna <- function(datExpr, traits, tag, title) {
   dev.off()
 
   # ---- module-trait relationships ---- #
-  mtc <- cor(MEs, traits, use = "pairwise.complete.obs")
+  mtc <- cor(MEs, traits, use = "pairwise.complete.obs", method = cor_method)
   # The p-value must use the number of samples that actually entered each
   # correlation, not the cohort size: the symptom scores run from 57% to 100%
   # observed, so a single n would overstate significance for the sparse ones by
@@ -134,18 +134,31 @@ run_wgcna <- function(datExpr, traits, tag, title) {
   Q <- if (flip) t(mtq) else mtq
   txt <- paste0(signif(M, 2), "\n(", signif(P, 1), ")")
   dim(txt) <- dim(M)
-  ww <- max(1300, 205 * ncol(M) + 700)
-  hh <- max(900, (if (flip) 82 else 115) * nrow(M) + 440)
+  # With many traits one tall strip renders as a sliver on the report page, so
+  # split it into side-by-side blocks of at most MAXROW rows each. The split is
+  # presentational only: r, p and q are computed over the whole grid.
+  MAXROW <- 34
+  nblk <- if (flip) max(1, ceiling(nrow(M) / MAXROW)) else 1
+  rows_per <- ceiling(nrow(M) / nblk)
+  ww <- max(1300, nblk * (205 * ncol(M) + 760))
+  hh <- max(900, (if (flip) 82 else 115) * min(nrow(M), rows_per) + 440)
   png(file.path(OUT, sprintf("%s_module_trait.png", tag)), width = 1.875*(ww), height = 1.875*(hh), res = 300)
-  par(mar = c(if (flip) 7 else 11, 13, 3.4, 1.2))
-  ylabs <- if (flip) lab_n else rownames(M)
-  labeledHeatmap(Matrix = M, xLabels = colnames(M), yLabels = ylabs,
-                 ySymbols = ylabs, colorLabels = FALSE, colors = colorRampPalette(c("#2c7bb6", "#f7f7f7", "#d7191c"))(50),
-                 textMatrix = txt, setStdMargins = FALSE,
-                 cex.text = if (flip) 0.70 else 0.88, cex.lab = if (flip) 0.82 else 1.0,
-                 zlim = c(-1, 1),
-                 main = sprintf("%s: module eigentaxa vs traits\nr (p); BH-FDR min q = %.3g",
-                                title, min(mtq)))
+  par(mfrow = c(1, nblk))
+  ylabs_all <- if (flip) lab_n else rownames(M)
+  for (b in seq_len(nblk)) {
+    rr <- seq((b - 1) * rows_per + 1, min(b * rows_per, nrow(M)))
+    Mb <- M[rr, , drop = FALSE]; tb <- txt[rr, , drop = FALSE]
+    par(mar = c(if (flip) 7 else 11, 15, 3.4, 1.2))
+    labeledHeatmap(Matrix = Mb, xLabels = colnames(Mb), yLabels = ylabs_all[rr],
+                   ySymbols = ylabs_all[rr], colorLabels = FALSE,
+                   colors = colorRampPalette(c("#2c7bb6", "#f7f7f7", "#d7191c"))(50),
+                   textMatrix = tb, setStdMargins = FALSE,
+                   cex.text = if (flip) 0.70 else 0.88, cex.lab = if (flip) 0.82 else 1.0,
+                   zlim = c(-1, 1),
+                   main = if (b == 1)
+                     sprintf("%s: module eigentaxa vs traits (%s)\nr (p); BH-FDR min q = %.3g over all %d cells",
+                             title, cor_method, min(mtq), length(mtq)) else "")
+  }
   dev.off()
 
   # ---- strongest module-trait pair: eigentaxon by trait ---- #
@@ -211,11 +224,31 @@ tr_all <- data.frame(autism = as.numeric(cov$group == "autism"),
 rownames(tr_all) <- rownames(clr)
 s_all <- run_wgcna(clr, as.matrix(tr_all), "all", "All samples")
 
-# ---------------- ASD only: age / sex + symptom scores ---------------- #
+# ---------------- ASD only: age / sex + EVERY clinical variable ---------------- #
+# Traits are no longer just the symptom-score block. The whole analysis-ready
+# clinical table enters: diagnoses, history, medication, GI symptoms and the
+# derived scores alike. Two consequences are stated in the caption rather than
+# hidden. First, the correlation is SPEARMAN, not Pearson: most of these are
+# binary or ordinal codes, and a rank correlation is the honest statistic for
+# them (on a binary variable it is a point-biserial on ranks). Second, the
+# BH-FDR family grows with the grid, so individual cells need a smaller raw p
+# to survive -- that is the price of asking every question at once, not a
+# defect of the correction.
 a_idx <- rownames(cov)[cov$group == "autism"]
-sc <- scores[a_idx, , drop = FALSE]
-sc <- sc[, !(colnames(sc) %in% c("age")), drop = FALSE]
+clin_all <- read.delim(file.path(PRE, "clinical_analysis.tsv"), row.names = 1,
+                       check.names = FALSE)
+clin_all <- clin_all[a_idx, , drop = FALSE]
+# `group` is constant inside the autism arm, `sex`/`pol_deteta_ispitanika` are
+# added explicitly below, and age_from_workbook is a provenance flag, not data.
+drop_cols <- c("group", "sex", "age", "pol_deteta_ispitanika", "age_from_workbook")
+clin_all <- clin_all[, !(colnames(clin_all) %in% drop_cols), drop = FALSE]
+sc <- as.data.frame(lapply(clin_all, function(x) suppressWarnings(as.numeric(as.character(x)))))
+colnames(sc) <- colnames(clin_all); rownames(sc) <- a_idx
+n_before <- ncol(sc)
 sc <- sc[, colSums(!is.na(sc)) >= 0.5 * length(a_idx), drop = FALSE]   # >=50% observed
+sc <- sc[, vapply(sc, function(x) length(unique(x[!is.na(x)])) > 1, logical(1)), drop = FALSE]
+log("[asd] traits: %d clinical variables -> %d after >=50%% observed and non-constant",
+    n_before, ncol(sc))
 # Missing scores are NOT filled in. They used to be replaced by the column
 # median, which for the sparsest score meant inventing 43 of 99 values; that
 # shrinks the variance and pulls every correlation involving it toward zero.
@@ -225,7 +258,8 @@ sc <- sc[, colSums(!is.na(sc)) >= 0.5 * length(a_idx), drop = FALSE]   # >=50% o
 tr_asd <- cbind(data.frame(age = as.numeric(cov[a_idx, "age"]),
                            male = as.numeric(cov[a_idx, "sex"] == "M")),
                 sc)
-s_asd <- run_wgcna(clr[a_idx, ], as.matrix(tr_asd), "asd", "ASD only")
+s_asd <- run_wgcna(clr[a_idx, ], as.matrix(tr_asd), "asd", "ASD only",
+                   cor_method = "spearman")
 
 write.csv(rbind(s_all, s_asd), file.path(OUT, "wgcna_summary.csv"), row.names = FALSE)
 log("WGCNA complete -> %s", OUT)

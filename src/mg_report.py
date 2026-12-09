@@ -772,38 +772,74 @@ def main():
             "assignment (all_modules) and the hub taxa of each module (all_hub_taxa)."))
         _module_taxa_page("all", "all samples", 2)
 
+        # Every number in these two pages is read from the grid, never typed in:
+        # the trait set moves whenever the clinical database or the >=50%-observed
+        # rule does, and a hard-coded count goes stale silently.
+        wq = read_csv(R("metagenomics", "wgcna", "asd_module_trait_q.csv"), index_col=0)
+        wp = read_csv(R("metagenomics", "wgcna", "asd_module_trait_p.csv"), index_col=0)
+        if wp is not None and wq is not None:
+            import numpy as _np
+            _mi = _np.unravel_index(_np.argmin(wp.values), wp.shape)
+            wg = dict(traits=wp.shape[1], mods=wp.shape[0], cells=wp.size,
+                      minp=float(wp.values.min()), minq=float(wq.values.min()),
+                      nom=int((wp.values < 0.05).sum()), exp=0.05 * wp.size,
+                      best=f"{wp.index[_mi[0]]} vs {wp.columns[_mi[1]]}")
+        else:
+            wg = dict(traits=0, mods=0, cells=0, minp=float("nan"), minq=float("nan"),
+                      nom=0, exp=0.0, best="n/a")
+
+        # Figure 13 is split: the grid is wide and renders as a sliver if it has
+        # to share a page with the methods text, so the panel gets the page and
+        # the reasoning follows on its own.
         figure_page(pdf, "Figure 13 | WGCNA module-trait relationships — ASD samples only", [
-            (R("metagenomics", "wgcna", "asd_module_trait.png"), "a"),
-        ], ncols=1, bottom=0.17, caption=(
-            "The same adapted WGCNA restricted to the autism samples, where the SSDS/SDQ/GIRBI "
-            "symptom scores exist and can serve as traits: " + _wg_stats(w_asd) +
-            "Module eigentaxa correlated with every trait. Each cell gives the "
-            "Pearson r with its raw p-value underneath; the panel title reports the smallest "
-            "BH-FDR q across the WHOLE grid, which is the number to judge significance by, "
-            "since the grid is large and the cell p-values are uncorrected. Rows are traits "
-            "and columns are modules.\n"
-            "\n"
-            "WHICH CLINICAL VARIABLES ARE HERE, AND WHY NOT THE REST. The traits are age, sex "
-            "and the continuous symptom-score block only — the 5 SSDS subscales, the 9 SDQ "
-            "scales and the 7 GIRBI factors. The diagnostic and history variables (epilepsy, "
-            "ADHD, GI disorder, ADI-R, CARS, ADOS, medication, the GI symptom items) are NOT "
-            "candidates here. That is deliberate rather than an omission: a module eigentaxon "
-            "is a continuous quantity and this panel is a Pearson correlation, which is the "
-            "wrong test for a binary diagnosis and meaningless for a three-level severity "
-            "code. Those variables are tested where they belong — against the SNF subtypes in "
-            "Figure 8, under their own BH-FDR family, with Fisher and chi-square. A score "
-            "additionally has to be observed in at least 50% of the autism samples to enter; "
-            "at present every one of the 21 clears that, so the filter removes nothing.\n"
-            "\n"
-            "Missing answers are NOT filled in. Each correlation uses the children who have "
-            "that score, and its p-value uses that same number, which is why every row label "
-            "carries its own n — they run from 56 to 99. An earlier version replaced a missing "
-            "score with the column median, which for GIRBI Bowel Movement Pain meant inventing "
-            "43 of 99 values and pulling that row's correlations toward zero.\n"
-            "\n"
-            "The same table is exported to data/wgcna.xlsx "
-            "(sheets asd_module_trait_cor / _p / _q), together with the taxon-to-module "
-            "assignment (asd_modules) and the hub taxa of each module (asd_hub_taxa)."))
+            (R("metagenomics", "wgcna", "asd_module_trait.png"), ""),
+        ], ncols=1, bottom=0.14, caption=(
+            "The same adapted WGCNA restricted to the autism samples, correlated against EVERY "
+            "analysis-ready clinical variable: " + _wg_stats(w_asd) +
+            "Spearman rho with its raw p-value underneath; rows are traits, columns are "
+            "modules, and each row label carries its own n because the variables are unequally "
+            "observed. The split into two blocks is presentational only — rho, p and q are "
+            "computed over the whole grid, and the title reports the smallest BH-FDR q across "
+            "all of it. How the traits were chosen, why Spearman, and what the enlarged family "
+            "costs are on the next page."))
+
+        text_page(pdf, "Figure 13 (continued) | Traits, test and multiplicity", _tw.wrap(
+            "WHICH CLINICAL VARIABLES ARE HERE. Every analysis-ready clinical variable, not "
+            "just the symptom scores: diagnoses, perinatal history, GI symptoms, ADI-R, CARS, "
+            "ADOS and the derived SSDS/SDQ/GIRBI scores alike. A variable enters if it is "
+            "observed in at least 50% of the autism samples and is not constant among them. "
+            f"That leaves {wg['traits']} traits, age and sex included.", 92)
+            + [""] + _tw.wrap(
+            "THE CORRELATION IS SPEARMAN, NOT PEARSON, and the change is not cosmetic. Most of "
+            "these variables are binary or ordinal codes, where a Pearson coefficient on the "
+            "raw code assumes an interval scale nobody measured; on a binary variable Spearman "
+            "is a point-biserial on ranks, which is exactly right. Two variables still deserve "
+            "caution because their codes are not ordered at all: nacin_zaceca and "
+            "porodjaj_nacin are two-level nominal, so the SIGN of their rho means only 'level "
+            "2 against level 1' and carries no direction of its own.", 92)
+            + [""] + _tw.wrap(
+            "MISSING ANSWERS ARE NOT FILLED IN. Each correlation uses the children who have "
+            "that variable and its p-value uses that same number, which is why every row label "
+            "carries its own n. An earlier version replaced a missing score with the column "
+            "median, which for GIRBI Bowel Movement Pain meant inventing 43 of 99 values and "
+            "pulling that row's correlations toward zero. 'Nisam siguran/na' — code 3 in the "
+            "diagnosis block, the parent saying they do not know — is likewise treated as "
+            "missing rather than as an ordered third level above 'yes'.", 92)
+            + [""] + _tw.wrap(
+            f"WHAT ASKING EVERY QUESTION AT ONCE COSTS. The grid is {wg['mods']} modules x "
+            f"{wg['traits']} traits = {wg['cells']} cells under one BH-FDR family, so a cell "
+            "needs a far smaller raw p to survive. It does not survive: the smallest raw p is "
+            f"{wg['minp']:.4f} ({wg['best']}) and the smallest q is {wg['minq']:.2f}. "
+            f"{wg['nom']} cells reach nominal p<0.05 against {wg['exp']:.0f} expected by "
+            "chance, a mild excess rather than a signal. The conclusion does not rest on the "
+            f"correction: with {wg['traits']} traits the nominal count is close to what chance "
+            "alone produces, so no co-abundance module tracks any clinical variable in this "
+            "cohort.", 92)
+            + [""] + _tw.wrap(
+            "The full table is exported to data/wgcna.xlsx (sheets asd_module_trait_cor / _p / "
+            "_q), together with the taxon-to-module assignment (asd_modules) and the hub taxa "
+            "of each module (asd_hub_taxa).", 92))
+
         _module_taxa_page("asd", "ASD only", 3)
 
         # ---------------- spectral clustering of WGCNA factors ---------------- #
