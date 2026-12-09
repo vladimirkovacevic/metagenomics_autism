@@ -103,7 +103,15 @@ run_wgcna <- function(datExpr, traits, tag, title, cor_method = "pearson") {
   dev.off()
 
   # ---- module-trait relationships ---- #
-  mtc <- cor(MEs, traits, use = "pairwise.complete.obs", method = cor_method)
+  # MEgrey is excluded. Grey is not a module: it is the bin of taxa that joined
+  # none, so "correlates with MEgrey" means "correlates with the unassigned
+  # remainder", which is not a finding anyone can act on. Dropping it also
+  # shrinks the BH-FDR family by one column, which can only help the real ones.
+  ME_t <- MEs[, colnames(MEs) != "MEgrey", drop = FALSE]
+  if (ncol(ME_t) < ncol(MEs))
+    log("[%s] MEgrey excluded from the module-trait grid (%d real modules remain)",
+        tag, ncol(ME_t))
+  mtc <- cor(ME_t, traits, use = "pairwise.complete.obs", method = cor_method)
   # The p-value must use the number of samples that actually entered each
   # correlation, not the cohort size: the symptom scores run from 57% to 100%
   # observed, so a single n would overstate significance for the sparse ones by

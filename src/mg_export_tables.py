@@ -25,7 +25,7 @@ Produces two files under data/:
     README
     Carriage_by_sample   one row per child: carriage call, strains detected,
                          total Methanobrevibacter concentration and reads
-    Concentration_pct    samples x strains, relative abundance as % (Figure 6b
+    Concentration_pct    samples x strains, relative abundance as % (Figure 6 panel b
                          as numbers rather than filled cells)
     Concentration        the same, as the raw Bracken relative-abundance fraction
     Reads                the same, as Bracken read counts
@@ -417,7 +417,7 @@ def export_methanogen():
         rows_readme.append(("Carriage_by_sample",
                             "One row per child, under BOTH identifiers: sample_id is the "
                             "Novogen id the omics files use, clinical_id is the code in the "
-                            "patient database. 'carriage' is the Figure 6b definition: 1 if "
+                            "patient database. 'carriage' is the Figure 6c definition: 1 if "
                             f"the sum over the {len(keep)} qualifying strains is above zero. "
                             "'concentration' columns sum those strains only; the "
                             "'all_10_strains' columns add the five that fail the filter."))

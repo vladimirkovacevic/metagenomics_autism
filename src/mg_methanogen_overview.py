@@ -4,8 +4,8 @@ The previous Figure 6 mixed four different questions on one page and never
 showed the reader what "carriage" actually is. This version answers, in order:
 
   (a) WHICH Methanobrevibacter strains are in the data, in how many samples,
-      and which of them clear the detection filter -- drawn explicitly, strain
-      by strain, as the filter itself is defined.
+      and which of them clear the detection filter -- one bar per strain split
+      by diagnosis, with the filter drawn on it as a vertical line.
   (b) HOW carriage is computed, and how little the answer depends on where the
       detection threshold is placed.
   (c) Carriage by diagnosis, with counts, percentages and both tests.
@@ -15,10 +15,12 @@ The filter is the pipeline's own: a strain qualifies if it reaches MIN_READS
 Bracken reads in at least MIN_READ_PREV of the samples (mm_preprocess). It
 replaced a "prevalence >=2.5% AND mean relative abundance >=1e-5" pair, whose
 mean-over-all-samples term diluted rare strains by their own zeros and excluded
-M. sp. YE315 and M. millerae despite both exceeding 15% prevalence. Panel a2
-draws the read filter directly so the reader can apply it by eye, and the
-robustness panel of the second figure shows the carrier count is unchanged
-across read thresholds from 50 down to 1.
+M. sp. YE315 and M. millerae despite both exceeding 15% prevalence. The read
+floor is a no-op on this data -- a sample either has no reads of a strain or
+comfortably more than ten -- so the bars of panel (a) are themselves the left
+side of the filter test and the cut is drawn on them as a line, rather than
+repeated in a panel of its own. The robustness panel of the second figure
+shows the carrier count is unchanged across read thresholds from 50 down to 1.
 
 Output -> results/metagenomics/methanogen/carriage_overview.png (+ .csv)
 """
@@ -135,14 +137,19 @@ def main():
     bands_df.to_csv(os.path.join(OUT, "carriage_by_ageband.csv"), index=False)
 
     # ================= figure ================= #
-    fig = plt.figure(figsize=(13.0, 9.2))
-    gs = fig.add_gridspec(2, 6, height_ratios=[1.0, 0.95], hspace=0.50, wspace=1.3)
+    fig = plt.figure(figsize=(13.0, 8.6))
+    gs = fig.add_gridspec(2, 6, height_ratios=[0.92, 1.0], hspace=0.42, wspace=1.3)
     PASS, FAIL = "#2c7bb6", "#B0B0B0"
     y = np.arange(len(inv))[::-1]
     col = [PASS if v else FAIL for v in inv["passes_filter"]]
 
-    # ---- (a1) how many samples carry each strain ---- #
-    ax = fig.add_subplot(gs[0, 0:3])
+    # ---- (a) who carries each strain, with the detection filter drawn on it ---- #
+    # The separate filter panel is gone. It plotted "samples reaching MIN_READS
+    # reads" beside "samples with >=1 read", and those two were identical for
+    # every one of the ten strains -- a sample either has no reads of a strain or
+    # comfortably more than ten. So the bars here ARE the filter quantity, and
+    # the cut can simply be drawn on them as a line.
+    ax = fig.add_subplot(gs[0, 0:6])
     ax.barh(y, inv["n_asd"], color=C.GROUP_COLORS["autism"], height=0.66, label="autism")
     ax.barh(y, inv["n_control"], left=inv["n_asd"], color=C.GROUP_COLORS["control"],
             height=0.66, label="control")
@@ -163,54 +170,26 @@ def main():
     for tick, ok in zip(ax.get_yticklabels(), inv["passes_filter"]):
         tick.set_fontweight("bold" if ok else "normal")
         tick.set_color("black" if ok else "#707070")
-    ax.set_xlabel(f"samples with at least one read (of {len(mg)})\n"
-                  f"* = clears the detection filter (a2)", fontsize=11.0)
-    ax.set_xlim(0, max(inv["n_samples"]) * 1.42)
-    ax.set_title("a1   Who carries each of the 10 strains", loc="left",
-                 fontsize=14.0, fontweight="bold")
-
-    # ---- (a2) the detection filter itself, drawn strain by strain ---- #
-    # A strain is kept by the pipeline if it reaches MIN_READS reads in at least
-    # MIN_READ_PREV of the samples. Both sides of that test are drawn here: the
-    # grey bar is every sample with >=1 read, the solid bar is the subset that
-    # reaches MIN_READS, and the line is the MIN_READ_PREV cut the solid bar
-    # must cross. Nothing is hidden behind a summary statistic.
-    ax = fig.add_subplot(gs[0, 3:6])
+    # The detection filter, drawn on the bars it applies to. A strain is kept if
+    # it reaches MIN_READS reads in at least MIN_READ_PREV of the samples, and
+    # since reaching one read and reaching ten coincide here, the bar length IS
+    # the left-hand side of that test. The line is the cut it has to clear.
     need = MIN_READ_PREV * len(mg)
-    ax.barh(y, inv["n_detected"], color=col, height=0.66,
-            label=f"samples with >={MIN_READS}+ reads")
-    # Outline = samples with >=1 read. Where it sits exactly on the filled bar,
-    # the read floor removed nothing: the sample either had no reads of that
-    # strain or comfortably more than MIN_READS. That is the case for all 10
-    # here, so it is the >=5% cut and not the read floor that does the work.
-    ax.barh(y, inv["n_samples"], height=0.66, fill=False, edgecolor="#333333",
-            lw=1.3, label="samples with >=1 read", zorder=3)
-    ax.axvline(need, ls="-", lw=1.9, color="#d7191c", zorder=4)
-    for yy, nd, ok in zip(y, inv["n_detected"], inv["passes_filter"]):
-        ax.text(nd + max(inv["n_samples"]) * 0.015, yy,
-                f"{nd}  ({100*nd/len(mg):.1f}%)" + ("  PASS" if ok else "  fail"),
-                va="center", fontsize=10.2,
-                color="#111111" if ok else "#8A8A8A",
-                fontweight="bold" if ok else "normal")
-    ax.set_yticks(y); ax.set_yticklabels([])
-    ax.set_xlim(0, max(inv["n_samples"]) * 1.52)
-    ax.set_xlabel(f"samples reaching >={MIN_READS} reads (of {len(mg)})\n"
-                  f"red line = the >={MIN_READ_PREV*100:g}% cut ({need:.0f} samples)",
-                  fontsize=11.0)
-    npass = int(inv["passes_filter"].sum())
-    coincide = bool((inv["n_detected"] == inv["n_samples"]).all())
-    ax.set_title(f"a2   The filter: >={MIN_READS} reads in >={MIN_READ_PREV*100:g}% of samples",
-                 loc="left", fontsize=13.0, fontweight="bold")
-    note = (f"filled bar = samples with >={MIN_READS} reads\n"
-            f"black outline = samples with >=1 read\n\n"
-            f"{npass} of {len(inv)} strains pass; those {npass} define carriage.")
-    if coincide:
-        note += (f"\nThe outline sits exactly on the bar for every\n"
-                 f"strain: a sample either has no reads of a strain\n"
-                 f"or well over {MIN_READS}. So here the >={MIN_READ_PREV*100:g}% cut alone\n"
-                 f"decides which strains are kept, not the read floor.")
-    ax.text(0.345, 0.455, note, transform=ax.transAxes, fontsize=9.4, va="top", ha="left",
-            bbox=dict(boxstyle="round,pad=0.45", fc="#f7f7f7", ec="#999999"))
+    ax.axvline(need, ls="-", lw=2.0, color="#d7191c", zorder=4)
+    # Placed in the empty lower-right quadrant: the five failing strains have
+    # short bars, so nothing is covered there.
+    ax.annotate(f"detection filter: a strain is kept if it reaches >={MIN_READS} reads\n"
+                f"in >={MIN_READ_PREV*100:g}% of samples ({need:.0f} of {len(mg)}, the red "
+                f"line).\nBars reaching past the line clear it; the five below it do not.",
+                xy=(need, 1.6), xytext=(max(inv["n_samples"]) * 0.36, 2.4),
+                fontsize=10.2, color="#8a1316", va="center", ha="left",
+                arrowprops=dict(arrowstyle="->", color="#d7191c", lw=1.3))
+    ax.set_xlabel(f"samples carrying the strain (of {len(mg)})   ·   "
+                  f"red line = the >={MIN_READ_PREV*100:g}% detection filter   ·   "
+                  f"* = clears it", fontsize=11.0)
+    ax.set_xlim(0, max(inv["n_samples"]) * 1.42)
+    ax.set_title("a   Who carries each of the 10 strains, and which clear the filter",
+                 loc="left", fontsize=14.0, fontweight="bold")
 
     # ---- (b) co-occurrence: the strains are NESTED, not independent ---- #
     import matplotlib.colors as mcolors
@@ -337,6 +316,133 @@ def main():
     fig.savefig(os.path.join(OUT, "carriage_definition.png"), dpi=300, bbox_inches="tight")
     plt.close(fig)
     log.info("figure 2 (definition + prevalence) -> carriage_definition.png")
+
+    carriage_clinical(carr, cov)
+
+
+def carriage_clinical(carr, cov):
+    """Figure 6d -- carriage against every clinical variable.
+
+    Carriage is binary and the clinical variables are mostly binary or ordinal
+    codes, so the statistic is Spearman throughout: on a binary variable that is
+    a point-biserial on ranks, and on an ordinal code it does not pretend the
+    spacing between levels is meaningful. BH-FDR runs over every variable
+    tested, and only the significant ones are drawn.
+
+    Each association is shown TWICE: as it comes out, and after partialling out
+    diagnosis. Carriage differs strongly by group, so any variable that also
+    differs by group will correlate with carriage through that route alone. The
+    second marker is what separates those from the rest, and it is the point of
+    the panel.
+    """
+    from statsmodels.stats.multitest import multipletests
+    cl_path = os.path.join(C.PRE, "clinical_analysis.tsv")
+    if not os.path.exists(cl_path):
+        log.warning("no clinical_analysis.tsv; skipping the carriage-clinical panel")
+        return
+    cl = pd.read_csv(cl_path, sep="\t", index_col=0).reindex(index=carr.index)
+    cl = cl.drop(columns=[c for c in ("group", "sex", "age", "pol_deteta_ispitanika",
+                                      "age_from_workbook") if c in cl.columns])
+    grp = (cov["group"].astype(str) == "autism").astype(float)
+    cl.insert(0, "diagnosis (autism)", grp)
+    cl["age"] = pd.to_numeric(cov["age"], errors="coerce")
+    cl["male"] = (cov["sex"].astype(str) == "M").astype(float)
+
+    def partial(x, y, z):
+        """Spearman of x,y with z partialled out, on pairwise-complete rows."""
+        m = x.notna() & y.notna() & z.notna()
+        if m.sum() < 20 or y[m].nunique() < 2 or z[m].nunique() < 2:
+            return np.nan, np.nan
+        rx, ry, rz = (stats.rankdata(v[m]) for v in (x, y, z))
+        ex = rx - np.polyval(np.polyfit(rz, rx, 1), rz)
+        ey = ry - np.polyval(np.polyfit(rz, ry, 1), rz)
+        r = float(np.corrcoef(ex, ey)[0, 1]); n = int(m.sum())
+        t = r * np.sqrt((n - 3) / max(1e-12, 1 - r ** 2))
+        return r, float(2 * stats.t.sf(abs(t), n - 3))
+
+    rows = []
+    for c in cl.columns:
+        v = pd.to_numeric(cl[c], errors="coerce")
+        m = v.notna() & carr.notna()
+        if m.sum() < 20 or v[m].nunique() < 2:
+            continue
+        rho, pv = stats.spearmanr(carr[m].astype(float), v[m])
+        pr, pp = (np.nan, np.nan) if c == "diagnosis (autism)" else partial(carr.astype(float), v, grp)
+        rows.append({"variable": c, "n": int(m.sum()), "rho": rho, "p": pv,
+                     "rho_given_diagnosis": pr, "p_given_diagnosis": pp})
+    res = pd.DataFrame(rows)
+    if not len(res):
+        log.warning("no testable clinical variables; skipping the carriage-clinical panel")
+        return
+    res["q"] = multipletests(res["p"], method="fdr_bh")[1]
+    res = res.sort_values("p").reset_index(drop=True)
+    res.to_csv(os.path.join(OUT, "carriage_clinical.csv"), index=False)
+
+    sig = res[res["p"] < 0.05].copy()
+    n_q = int((res["q"] < 0.05).sum())
+    log.info("carriage vs clinical: %d variables tested, %d at nominal p<0.05, %d at q<0.05",
+             len(res), len(sig), n_q)
+    for r in sig.itertuples():
+        log.info("   %-34s n=%3d rho=%+.3f p=%.4f q=%.3f | partial(|dx) r=%+.3f p=%s",
+                 r.variable, r.n, r.rho, r.p, r.q, r.rho_given_diagnosis,
+                 "n/a" if not np.isfinite(r.p_given_diagnosis) else f"{r.p_given_diagnosis:.4f}")
+    if not len(sig):
+        log.warning("nothing reaches nominal p<0.05; the panel would be empty, so it is skipped")
+        return
+
+    sig = sig.iloc[::-1]                      # strongest at the top of a barh
+    y = np.arange(len(sig))
+    fig, ax = plt.subplots(figsize=(9.6, 1.9 + 0.95 * len(sig)))
+    colr = [C.SIG_UP if q < 0.05 else "#9ecae1" for q in sig["q"]]
+    ax.barh(y, sig["rho"], color=colr, height=0.52, zorder=2,
+            edgecolor="#555555", lw=0.6)
+    ok = sig["rho_given_diagnosis"].notna()
+    ax.scatter(sig["rho_given_diagnosis"][ok], y[ok.values], s=78, marker="D",
+               facecolor="white", edgecolor="#111111", lw=1.4, zorder=4,
+               label="same association with diagnosis partialled out")
+    ax.axvline(0, color="#333333", lw=1.0, zorder=1)
+    ax.set_yticks(y)
+    ax.set_yticklabels([f"{r.variable}  (n={r.n})" for r in sig.itertuples()], fontsize=11.0)
+    for i, r in enumerate(sig.itertuples()):
+        tag = "q<0.05" if r.q < 0.05 else f"q={r.q:.2f}"
+        off = 0.012 if r.rho >= 0 else -0.012
+        ax.text(r.rho + off, i, f"rho={r.rho:+.2f}, p={r.p:.3f}, {tag}",
+                va="center", ha="left" if r.rho >= 0 else "right", fontsize=10.0,
+                fontweight="bold" if r.q < 0.05 else "normal",
+                color="#111111" if r.q < 0.05 else "#555555")
+    # A variable recorded only in the autism arm has no diagnosis contrast, so
+    # there is nothing to partial out. Say so rather than leaving a blank.
+    for i, r in enumerate(sig.itertuples()):
+        if np.isfinite(r.rho_given_diagnosis) or r.variable == "diagnosis (autism)":
+            continue
+        ax.text(r.rho / 2, i - 0.33, "recorded in autism only — diagnosis cannot confound it",
+                va="center", ha="center", fontsize=8.8, color="#333333", fontstyle="italic")
+    lim = max(0.46, float(np.nanmax(np.abs(np.r_[sig["rho"], sig["rho_given_diagnosis"]]))) * 1.95)
+    ax.set_xlim(-lim, lim)
+    ax.set_ylim(-0.6, len(sig) - 0.4)
+    ax.set_xlabel("Spearman rho with methanogen carriage", fontsize=11.5)
+    # The left half of the axes is empty for every positive association, so the
+    # legend sits there rather than over the footnote or the bars.
+    ax.legend(fontsize=10.2, loc="center left", frameon=True)
+    # "Collapsed" is judged on the coefficient, not on whether the p-value
+    # crossed 0.05: age goes from rho +0.150 to +0.137 and loses nominal
+    # significance, which is a threshold artefact, not a vanishing association.
+    collapsed = [r.variable for r in sig.itertuples()
+                 if np.isfinite(r.rho_given_diagnosis)
+                 and abs(r.rho_given_diagnosis) < 0.5 * abs(r.rho)]
+    if collapsed:
+        # below the x-label, where nothing can collide with it
+        fig.text(0.5, -0.02,
+                 "Diamonds that fall back toward zero are the diagnosis effect in disguise: "
+                 + ", ".join(collapsed) + " keep less than half their coefficient once "
+                 "diagnosis is held constant.",
+                 ha="center", va="top", fontsize=9.8, color="#444444")
+    ax.set_title(f"Clinical variables associated with carriage — {len(res)} tested, "
+                 f"{len(sig)} at nominal p<0.05, {n_q} surviving BH-FDR",
+                 loc="left", fontsize=13.5, fontweight="bold")
+    fig.savefig(os.path.join(OUT, "carriage_clinical.png"), dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    log.info("figure 3 (carriage vs clinical) -> carriage_clinical.png")
 
 
 if __name__ == "__main__":

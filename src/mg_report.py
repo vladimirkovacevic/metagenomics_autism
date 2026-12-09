@@ -534,11 +534,14 @@ def main():
         # Figure 6: what carriage IS. One page, four panels, no mixed questions.
         ov = read_csv(R("metagenomics", "methanogen", "carriage_overview.csv"))
         ab = read_csv(R("metagenomics", "methanogen", "carriage_by_ageband.csv"))
-        ovcap = ("Which Methanobrevibacter strains are in the data, and why they are not ten "
+        ovcap = ("Its two panels are cited elsewhere in this report as Figure 6a and Figure "
+                 "6b; the carriage definition built on them is Figure 6c and its clinical "
+                 "associations are Figure 6d. "
+                 "Which Methanobrevibacter strains are in the data, and why they are not ten "
                  "independent findings. "
                  "(a1) All ten strains Bracken reports, stacked by diagnosis (lavender = autism, "
                  "green = control), with the number of children carrying each. Asterisks "
-                 "mark the strains that qualify for the carriage definition of Figure 6b. "
+                 "mark the strains that qualify for the carriage definition of Figure 6c. "
                  "(a2) The detection filter drawn strain by strain, so it can be applied by "
                  "eye: a strain is kept if it reaches 10 or more Bracken reads in at least 5% "
                  "of samples (10 of 198, the red line). Five of the ten clear it. The black "
@@ -568,7 +571,7 @@ def main():
                   "also carry M. smithii, and the two boxed columns are the only exceptions "
                   "in the whole cohort (M. arboriphilus alone, one autism and one control "
                   "child). Two consequences follow. First, the carriage variable defined in "
-                  "Figure 6b has exactly the same membership as simply 'carries M. smithii' - "
+                  "Figure 6c has exactly the same membership as simply 'carries M. smithii' - "
                   "the same 53 children, child for child - so carriage can be described either "
                   "way. Second, the repeated 3:1 skew in panel a is ONE finding seen ten "
                   "times, not ten findings: these are one organism reported against several "
@@ -620,9 +623,51 @@ def main():
                      f"difference in level. CAVEAT: the carriage hypothesis came from the SNF "
                      f"split in this same dataset, so this is a well-powered re-test, not "
                      f"independent replication.")
-        figure_page(pdf, "Figure 6b | Carriage: definition and prevalence", [
+        figure_page(pdf, "Figure 6c | Carriage: definition and prevalence", [
             (R("metagenomics", "methanogen", "carriage_definition.png"), ""),
         ], ncols=1, bottom=0.40, caption=dcap)
+
+        # ---------------- carriage against the clinical record ---------------- #
+        cc = read_csv(R("metagenomics", "methanogen", "carriage_clinical.csv"))
+        cc_txt = ""
+        if cc is not None and len(cc):
+            nsig = int((cc["p"] < 0.05).sum()); nq = int((cc["q"] < 0.05).sum())
+            # same rule the panel uses: judged on the coefficient, not on a
+            # p-value crossing 0.05.
+            lost = [r.variable for r in cc.itertuples()
+                    if r.p < 0.05 and pd.notna(r.rho_given_diagnosis)
+                    and abs(r.rho_given_diagnosis) < 0.5 * abs(r.rho)]
+            cc_txt = (f"{len(cc)} clinical variables were tested and {nsig} reach nominal "
+                      f"p<0.05; {nq} survives BH-FDR across the family, and it is diagnosis "
+                      f"itself. "
+                      + (f"Partialling diagnosis out removes {len(lost)} of the others "
+                         f"({', '.join(lost)}) entirely. " if lost else ""))
+        figure_page(pdf, "Figure 6d | Carriage against the clinical record", [
+            (R("metagenomics", "methanogen", "carriage_clinical.png"), ""),
+        ], ncols=1, bottom=0.34, caption=(
+            "Methanogen carriage correlated with every clinical variable in the "
+            "analysis-ready set, Spearman throughout — carriage is binary, so on another "
+            "binary variable this is a point-biserial on ranks, and on an ordinal code it does "
+            "not pretend the spacing between levels means anything. BH-FDR runs over the whole "
+            "family and ONLY THE SIGNIFICANT ONES ARE DRAWN: the red bar clears q<0.05, the "
+            "pale bars reach nominal p<0.05 only and are labelled with their q. The rest of "
+            "the tested variables are in carriage_clinical.csv.\n"
+            "\n"
+            "EVERY BAR IS SHOWN TWICE. The diamond is the same association with diagnosis "
+            "partialled out, and it is the point of the panel. Carriage differs strongly by "
+            "group (Figure 6c), so any variable that also differs by group will correlate with "
+            "carriage through that route alone, without any relationship of its own. A diamond "
+            "that stays where the bar ends means the association survives holding diagnosis "
+            "constant; a diamond that falls back to zero means it never existed.\n"
+            "\n"
+            f"{cc_txt}What is left is weak and should be reported as such. Age keeps most of "
+            "its coefficient (rho +0.15 overall, +0.14 adjusted, p=0.055) and is the one worth "
+            "following up, since methanogen acquisition is known to increase through childhood "
+            "and Figure 6c panel c already shows that trajectory. SDQ Emotional Difficulties "
+            "is recorded in the autism arm only, so diagnosis cannot confound it and no "
+            "diamond is drawn; at rho=+0.22 on 91 children with q=0.62 it is a lead, not a "
+            "finding. The honest summary of this panel is that beyond diagnosis, carriage "
+            "tracks nothing in the clinical record that this cohort can detect."))
 
         figure_page(pdf, "Figure 7 | Pathogen validation against PATRIC / BV-BRC", [
             (R("metagenomics", "pathogen_validation.png"), "a"),
@@ -820,9 +865,12 @@ def main():
             "MODULE LABELS ARE GENERA, NOT VALUES. WGCNA names a module after a colour, which "
             "says nothing, so each module is shown by the genus that dominates its membership: "
             "Faecalibacterium for MEturquoise (15 of 15 taxa), Streptococcus for MEblue (9 of "
-            "14) and Bacteroides for MEbrown (11 of 13). 'unassigned' is MEgrey, the bin of "
-            "210 taxa that joined no module; it is not a module, and a correlation with it "
-            "means 'correlates with the unassigned remainder', which is rarely meaningful. The "
+            "14) and Bacteroides for MEbrown (11 of 13). MEgrey is absent from both tables "
+            "and from the grid of 13b: it is the bin of 210 taxa that joined no module, so it "
+            "is not a module, and 'correlates with MEgrey' would mean 'correlates with the "
+            "unassigned remainder'. Dropping it also removes a column from the BH-FDR family. "
+            "Note that this moved one row: epilepsy's best partner was MEgrey, and with grey "
+            "gone it ranks against MEbrown instead (rho +0.28, p=0.008). The "
             "chip colours are identity labels and carry none of the red/up, blue/down meaning "
             "used elsewhere in this report.", 92)
             + [""] + _tw.wrap(

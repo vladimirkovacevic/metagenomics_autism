@@ -17,9 +17,10 @@ is the module's own colour and is an identity label: it carries none of the
 red/up, blue/down meaning the rest of the report uses, and the shades are muted
 so they are not mistaken for it.
 
-The grey module is NOT listed in (b). It is the unassigned bin -- taxa that
-joined no module -- and at 210 of 252 taxa it is a leftover, not a programme.
-It still appears in (a), as "unassigned", because its eigentaxon is computed.
+The grey bin appears in NEITHER table. It is not a module: it holds the taxa
+that joined none, 210 of 252 here, so "correlates with MEgrey" means
+"correlates with the unassigned remainder". It is excluded from the
+module-trait grid upstream, so no trait can rank against it either.
 
 Output -> results/metagenomics/wgcna/{asd,all}_ranking_and_modules.png
 """
@@ -199,8 +200,8 @@ def combined_panel(tag: str, top: int = 20) -> None:
             f"kME is the taxon's correlation with its own module eigentaxon, so the top of "
             f"each column is that module's hub. Module names are WGCNA's (a module is named "
             f"after a colour); the genus shown is the one that dominates its membership. The "
-            f"grey bin ({grey} taxa) joined no module and is not a module, so it is not listed "
-            f"here, but it still appears as 'unassigned' in (a).", 128)),
+            f"grey bin ({grey} taxa) joined no module, so it is not a module and is excluded "
+            f"from both tables and from the grid of Figure 13b.", 128)),
             transform=ax.transAxes, fontsize=8.7, va="bottom", color="#444444")
 
     out = os.path.join(OUT, f"{tag}_ranking_and_modules.png")
