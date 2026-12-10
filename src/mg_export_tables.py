@@ -50,6 +50,7 @@ log = C.get_logger("export_tables")
 DIFF_XLSX = os.path.join(C.DATA, "diff_taxa.xlsx")
 WGCNA_XLSX = os.path.join(C.DATA, "wgcna.xlsx")
 METH_XLSX = os.path.join(C.DATA, "methanogen.xlsx")
+GIRBI_XLSX = os.path.join(C.DATA, "methano_GIRBI.xlsx")
 GENUS = "Methanobrevibacter"
 
 
@@ -482,10 +483,89 @@ def export_methanogen():
              int(carr.sum()), n_from_reg, n_blank)
 
 
+def export_methano_girbi():
+    """Figure 6e as a table: the autistic carriers, their load and their GI items.
+
+    Same shape as methanogen.xlsx -- one row per child under both identifiers,
+    plus the drawn matrix with the numbers instead of the coloured cells, so
+    every column of the figure can be traced back to a named child.
+
+    The figure shows the load twice (unscaled on a log axis, and min-max scaled
+    to 0-1) because the span is six orders of magnitude. Both are here, with
+    the log10 in between, so a reader can reproduce either row. The GI items
+    keep their missing values as blanks: they are never imputed, upstream or
+    here.
+    """
+    per = _read("metagenomics", "methanogen", "methanogen_girbi.csv")
+    items = _read("metagenomics", "methanogen", "methanogen_girbi_items.csv")
+    if per is None or not len(per):
+        log.warning("no methanogen_girbi.csv -- run mg_methanogen_overview.py first; "
+                    "skipping methano_GIRBI.xlsx")
+        return
+    item_cols = [c for c in per.columns if items is not None and c in set(items["item"])]
+    # The matrix as drawn: the 0-1 load row on top of the GI item rows, children
+    # in the figure's column order (strongest carrier first).
+    mat = per[["sample_id", "clinical_id", "group", "rank_by_load",
+               "load_normalized_0_1"] + item_cols].copy()
+
+    rows_readme = []
+    with pd.ExcelWriter(GIRBI_XLSX, engine="openpyxl") as xl:
+        xl.book.create_sheet("README")
+        _sheet(xl, "Carrier_load_and_GI", per)
+        rows_readme.append(("Carrier_load_and_GI",
+                            "One row per autistic carrier, in the figure's column order "
+                            "(highest load first). sample_id is the Novogen id the omics "
+                            "files use, clinical_id is the code in the patient database. "
+                            "Load columns: *_pct and *_fraction are the unscaled sum over "
+                            "every methanogen taxon, *_qualifying_strains is the sum over "
+                            "the five strains that define carriage, *_log10 is what the "
+                            "statistics use, *_normalized_0_1 is the drawn row."))
+        _sheet(xl, "Heatmap_matrix", mat)
+        rows_readme.append(("Heatmap_matrix",
+                            "Exactly the cells of Figure 6e: the 0-1 load row and the GI "
+                            "item rows, as numbers. 1 = symptom present, 0 = absent, blank "
+                            "= not asked (the grey cells; never imputed)."))
+        if _sheet(xl, "GI_item_statistics", items):
+            rows_readme.append(("GI_item_statistics",
+                                "Per item: how many carriers answered it, how many "
+                                "positively, and the Spearman of log10 load against it "
+                                "with BH-FDR over the testable items. An item every child "
+                                "answered the same way has no variation and no test."))
+
+        readme = pd.DataFrame(rows_readme, columns=["sheet", "contents"])
+        hdr = pd.DataFrame({
+            "sheet": ["# methano_GIRBI.xlsx", "# selection", "# load", "# scaling",
+                      "# missing", "# ids", ""],
+            "contents": [
+                "Figure 6e as a table: methanogen load against the GIRBI gastrointestinal "
+                "items, child by child.",
+                "Autistic children who carry methanogens, by the Figure 6c definition. "
+                "Non-carriers are excluded because their load is structurally zero.",
+                "Load = Bracken relative abundance summed over every methanogen taxon, i.e. "
+                "the fraction of CLASSIFIED reads. It is not cells per gram and not absolute "
+                "abundance. The qualifying strains are 99.99% of it in this cohort.",
+                "The 0-1 column is min-max scaled on log10(load), not on the raw fraction: "
+                "the load spans six orders of magnitude, and a linear 0-1 would place all "
+                "but the top child in the bottom percent of the scale.",
+                "Blank GI cells are unanswered items. They are left blank on purpose -- no "
+                "value is imputed anywhere in this workbook, and every statistic in "
+                "GI_item_statistics is computed on the children who answered that item.",
+                "Both identifiers are in every sheet; where the clinical database has no row "
+                "for a sample the code comes from the Sifrarnik register instead.",
+                ""]})
+        pd.concat([hdr, readme], ignore_index=True).to_excel(
+            xl, sheet_name="README", index=False)
+        xl.book.move_sheet("README", offset=-len(xl.book.sheetnames) + 1)
+    log.info("wrote %s (%d sheets): %d carriers x %d GI items",
+             os.path.relpath(GIRBI_XLSX, C.ROOT),
+             len(pd.ExcelFile(GIRBI_XLSX).sheet_names), len(per), len(item_cols))
+
+
 def main():
     export_diff()
     export_wgcna()
     export_methanogen()
+    export_methano_girbi()
 
 
 if __name__ == "__main__":

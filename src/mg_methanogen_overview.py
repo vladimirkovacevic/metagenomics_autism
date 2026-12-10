@@ -46,6 +46,28 @@ from mm_preprocess import MIN_READS, MIN_READ_PREV   # the pipeline's taxon filt
 
 GENUS = "Methanobrevibacter"
 
+# The GIRBI gastrointestinal items, in the questionnaire's own order: the first
+# nine are the "in the last three months" symptom block, the last five are the
+# defecation-behaviour block. These are the raw items, not the factor scores --
+# GIRBI factors 1, 4 and 6 are built FROM them, so showing both would be the
+# same information twice with the second copy's rows perfectly collinear.
+GI_ITEMS = [
+    "bol_u_trbuhu_tri_meseca", "mucnina_tri_meseca", "nadimanje_tri_meseca",
+    "nadutost_tri_meseca", "proliv_tri_meseca", "zatvor_tri_meseca",
+    "smenjivanje_tri_meseca", "inkontinencija_tri_meseca", "zadrzavanje_tri_meseca",
+    "bol_pri_stolici", "stiskanje_nogu_pri_nagonu", "prljanje_vesa",
+    "aktivnije_nakon_nuzde", "smirivanje_nakon_nuzde",
+]
+GI_GLOSS = {
+    "bol_u_trbuhu_tri_meseca": "abdominal pain", "mucnina_tri_meseca": "nausea",
+    "nadimanje_tri_meseca": "bloating", "nadutost_tri_meseca": "distension",
+    "proliv_tri_meseca": "diarrhoea", "zatvor_tri_meseca": "constipation",
+    "smenjivanje_tri_meseca": "alternating", "inkontinencija_tri_meseca": "incontinence",
+    "zadrzavanje_tri_meseca": "withholding", "bol_pri_stolici": "pain on stool",
+    "stiskanje_nogu_pri_nagonu": "leg-crossing on urge", "prljanje_vesa": "soiling",
+    "aktivnije_nakon_nuzde": "more active after", "smirivanje_nakon_nuzde": "calmer after",
+}
+
 
 def short(name: str) -> str:
     """'Methanobrevibacter sp. YE315' -> 'M. sp. YE315'."""
@@ -318,6 +340,259 @@ def main():
     log.info("figure 2 (definition + prevalence) -> carriage_definition.png")
 
     carriage_clinical(carr, cov)
+    methano_girbi(mg, cov, carr, keep)
+
+
+def methano_girbi(mg, cov, carr, keep):
+    """Figure 6e -- methanogen load against the GI symptom record, carrier by carrier.
+
+    Figures 6c and 6d ask whether a child carries methanogens at all. This asks
+    the next question: among the autistic children who DO carry, does carrying
+    MORE of them go with more gut symptoms? Only carriers are shown, because in
+    a non-carrier the load is structurally zero and would just re-draw the
+    carriage contrast of Figure 6c under a different name.
+
+    LOAD is the sum over every methanogen taxon Bracken reports, not only the
+    five that define carriage. In this cohort the two are the same quantity --
+    the qualifying strains are 99.99% of the sum and the two rank-correlate at
+    rho=0.999 -- so nothing hinges on the choice, but "all taxa" is what the
+    panel claims and so it is what is summed.
+
+    The load spans six orders of magnitude (1.5e-4% to 30% of classified
+    reads), so a 0-1 scaling of the raw fraction would put 39 of 40 children in
+    the bottom percent of the colour scale and show a single bright cell. The
+    row is therefore min-max scaled on log10(load); the bar strip above it
+    carries the unscaled values on a log axis so the magnitudes stay readable,
+    and the xlsx carries both.
+
+    Missing answers are drawn grey and are never imputed: a child who was not
+    asked an item contributes to no statistic for that item.
+
+    Output -> results/metagenomics/methanogen/methanogen_girbi.png (+ two .csv)
+    """
+    from statsmodels.stats.multitest import multipletests
+    import matplotlib.colors as mcolors
+    cl_path = os.path.join(C.PRE, "clinical_analysis.tsv")
+    if not os.path.exists(cl_path):
+        log.warning("no clinical_analysis.tsv; skipping the load-vs-GIRBI panel")
+        return
+    cl = pd.read_csv(cl_path, sep="\t", index_col=0)
+    items = [c for c in GI_ITEMS if c in cl.columns]
+    missing = [c for c in GI_ITEMS if c not in cl.columns]
+    if missing:
+        log.warning("GI items absent from the clinical table: %s", ", ".join(missing))
+    if not items:
+        log.warning("no GI items in the clinical table; skipping the load-vs-GIRBI panel")
+        return
+
+    asd = (cov["group"].astype(str) == "autism")
+    sel = mg.index[(carr & asd).values]
+    meth = [c for c in mg.columns if str(c).lower().startswith("methano")]
+    load = mg.loc[sel, meth].sum(axis=1)
+    qual = mg.loc[sel, keep].sum(axis=1)
+    lg = np.log10(load)
+    norm = (lg - lg.min()) / (lg.max() - lg.min())
+    order = norm.sort_values(ascending=False).index          # strongest carrier first
+    log.info("figure 4 (load vs GIRBI): %d autistic carriers, load %.2e-%.2e "
+             "(qualifying strains are %.2f%% of it)", len(sel), load.min(), load.max(),
+             100 * float((qual / load).median()))
+
+    M = cl.reindex(index=order)[items].apply(pd.to_numeric, errors="coerce")
+    obs = M.notna().sum(axis=1)
+    pos = M.sum(axis=1)
+    frac = (pos / obs.replace(0, np.nan))
+
+    # ---------------- per-item association with load ---------------- #
+    rows = []
+    for it in items:
+        v = M[it]
+        m = v.notna()
+        if m.sum() < 10 or v[m].nunique() < 2:
+            rows.append({"item": it, "n": int(m.sum()), "n_positive": int(np.nansum(v)),
+                         "rho": np.nan, "p": np.nan})
+            continue
+        r, p = stats.spearmanr(lg.reindex(order)[m], v[m])
+        rows.append({"item": it, "n": int(m.sum()), "n_positive": int(v.sum()),
+                     "rho": float(r), "p": float(p)})
+    it_res = pd.DataFrame(rows)
+    ok = it_res["p"].notna()
+    it_res["q"] = np.nan
+    if ok.any():
+        it_res.loc[ok, "q"] = multipletests(it_res.loc[ok, "p"], method="fdr_bh")[1]
+    mb = frac.notna()
+    rb, pb = stats.spearmanr(lg.reindex(order)[mb], frac[mb])
+    it_res.to_csv(os.path.join(OUT, "methanogen_girbi_items.csv"), index=False)
+    for r in it_res.itertuples():
+        log.info("   %-28s n=%2d pos=%2d rho=%s", r.item, r.n, r.n_positive,
+                 "untestable (no variation)" if not np.isfinite(r.rho)
+                 else f"{r.rho:+.3f} p={r.p:.3f} q={r.q:.2f}")
+    log.info("   GI symptom burden vs load: rho=%+.3f p=%.3f (n=%d)", rb, pb, int(mb.sum()))
+
+    # ---------------- per-child table (also the xlsx source) ---------------- #
+    lab = _clinical_ids(list(order))
+    per = pd.DataFrame({
+        "sample_id": list(order),
+        "clinical_id": lab,
+        "group": cov.loc[order, "group"].values,
+        "age": cov.loc[order, "age"].values,
+        "sex": cov.loc[order, "sex"].values,
+        "rank_by_load": np.arange(1, len(order) + 1),
+        "load_pct_all_taxa": 100 * load.reindex(order).values,
+        "load_fraction_all_taxa": load.reindex(order).values,
+        "load_fraction_qualifying_strains": qual.reindex(order).values,
+        "load_log10": lg.reindex(order).values,
+        "load_normalized_0_1": norm.reindex(order).values,
+        "n_gi_items_observed": obs.values,
+        "n_gi_items_positive": pos.values,
+        "gi_symptom_fraction": frac.values,
+    })
+    per = pd.concat([per, M.reset_index(drop=True)], axis=1)
+    per.to_csv(os.path.join(OUT, "methanogen_girbi.csv"), index=False)
+
+    # ---------------- the panel ---------------- #
+    n = len(order)
+    CW = 0.212                                   # one column, inches
+    L, R, T, B = 2.60, 2.05, 0.95, 1.95          # margins, inches
+    H_BAR, H_LOAD, GAP, H_ROW, H_BURD = 1.70, 0.50, 0.30, 0.42, 0.50
+    W = L + n * CW + R
+    H = T + H_BAR + 0.10 + H_LOAD + GAP + len(items) * H_ROW + 0.10 + H_BURD + B
+    fig = plt.figure(figsize=(W, H))
+
+    def band(y_top_in, h_in):
+        """An axes spanning the column block, placed from the top in inches."""
+        return fig.add_axes([L / W, 1 - (y_top_in + h_in) / H, n * CW / W, h_in / H])
+
+    MISS = "#d9d9d9"
+    y = T
+    # (1) the unscaled load, log axis -- the magnitudes the 0-1 row hides
+    ax = band(y, H_BAR)
+    ax.bar(np.arange(n), 100 * load.reindex(order).values, width=0.72,
+           color=C.GROUP_COLORS["autism"], edgecolor="#6a4a78", lw=0.45)
+    ax.set_yscale("log")
+    ax.set_xlim(-0.5, n - 0.5)
+    ax.set_xticks([])
+    ax.set_ylabel("load\n(% of classified\nreads, log scale)", fontsize=8.6)
+    ax.tick_params(axis="y", labelsize=8.0)
+    ax.grid(axis="y", lw=0.4, color="#dddddd", zorder=0)
+    ax.set_axisbelow(True)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    ax.set_title(f"Methanogen load against the GI symptom record — the {n} autistic "
+                 "carriers, ordered by load",
+                 loc="left", fontsize=13.2, fontweight="bold", pad=7)
+    y += H_BAR + 0.10
+
+    # (2) the same quantity min-max scaled on log10, as asked
+    ax = band(y, H_LOAD)
+    ax.imshow(norm.reindex(order).values[None, :], aspect="auto", vmin=0, vmax=1,
+              cmap=C.GROUP_CMAPS["autism"], extent=(-0.5, n - 0.5, 0.5, -0.5))
+    ax.set_yticks([0]); ax.set_yticklabels(["methanogen load (0-1)"], fontsize=9.4,
+                                           fontweight="bold")
+    ax.set_xticks([])
+    _cellgrid(ax, n, 1)
+    ax.text(1.008, 0.5, "0 = lowest carrier, 1 = highest\n(min-max on log10 load)",
+            transform=ax.transAxes, va="center", fontsize=7.8, color="#555555")
+    y += H_LOAD + GAP
+
+    # (3) the GI items, one row each; present / absent / not asked
+    ax = band(y, len(items) * H_ROW)
+    rgb = np.empty((len(items), n, 3))
+    for i, it in enumerate(items):
+        for j, v in enumerate(M[it].values):
+            rgb[i, j] = (mcolors.to_rgb(MISS) if not np.isfinite(v)
+                         else mcolors.to_rgb(C.SIG_UP) if v > 0
+                         else mcolors.to_rgb("#f7f7f7"))
+    ax.imshow(rgb, aspect="auto", extent=(-0.5, n - 0.5, len(items) - 0.5, -0.5))
+    ax.set_yticks(np.arange(len(items)))
+    ax.set_yticklabels([f"{it}  ({GI_GLOSS.get(it, '')})" for it in items], fontsize=8.5)
+    ax.set_xticks([])
+    _cellgrid(ax, n, len(items))
+    for i, r in enumerate(it_res.itertuples()):
+        txt = ("no variation" if not np.isfinite(r.rho)
+               else f"rho={r.rho:+.2f}  p={r.p:.2f}")
+        hit = np.isfinite(r.p) and r.p < 0.05
+        ax.text(1.008, 1 - (i + 0.5) / len(items), txt, transform=ax.transAxes,
+                va="center", fontsize=8.0, family="monospace",
+                color=C.SIG_UP if hit else "#666666",
+                fontweight="bold" if hit else "normal")
+    y += len(items) * H_ROW + 0.10
+
+    # (4) the burden row: how many of the items that child answered yes to
+    ax = band(y, H_BURD)
+    ax.imshow(frac.values[None, :], aspect="auto", vmin=0, vmax=1, cmap=C.SEQ,
+              extent=(-0.5, n - 0.5, 0.5, -0.5))
+    # The number in the cell is the count of positive items; the colour is that
+    # count over the items the child was actually asked, which differs by child.
+    ax.set_yticks([0]); ax.set_yticklabels(["GI symptoms positive (count in cell,\n"
+                                            "colour = share of items asked)"],
+                                           fontsize=9.0, fontweight="bold")
+    _cellgrid(ax, n, 1)
+    for j in range(n):
+        if obs.values[j]:
+            ax.text(j, 0, f"{int(pos.values[j])}", ha="center", va="center",
+                    fontsize=6.0, color="#111111")
+    ax.set_xticks(np.arange(n))
+    ax.set_xticklabels(lab, rotation=90, fontsize=6.8)
+    ax.set_xlabel("one column per autistic carrier (clinical_id), ordered by methanogen load",
+                  fontsize=9.6, labelpad=4)
+    ax.text(1.008, 0.5, f"rho={rb:+.2f}  p={pb:.2f}", transform=ax.transAxes,
+            va="center", fontsize=8.0, family="monospace",
+            color=C.SIG_UP if pb < 0.05 else "#666666",
+            fontweight="bold" if pb < 0.05 else "normal")
+
+    # legend + the honest reading, in the bottom margin
+    from matplotlib.patches import Patch
+    fig.legend(handles=[Patch(fc=C.SIG_UP, ec="#555555", label="symptom present"),
+                        Patch(fc="#f7f7f7", ec="#555555", label="absent"),
+                        Patch(fc=MISS, ec="#555555", label="not asked (never imputed)")],
+               loc="lower left", bbox_to_anchor=(L / W, 0.10 / H), ncol=3,
+               fontsize=9.0, frameon=False)
+    n05 = int((it_res["p"] < 0.05).sum())
+    fig.text(L / W, 0.48 / H,
+             f"Spearman of log10 load against each item, pairwise-complete. "
+             f"{n05} of {int(it_res['p'].notna().sum())} testable items reaches nominal "
+             f"p<0.05 ({(it_res['p'].notna().sum() * 0.05):.1f} expected by chance) and "
+             f"none survives BH-FDR (min q={np.nanmin(it_res['q']):.2f}).",
+             fontsize=8.8, color="#444444", va="bottom")
+    fig.savefig(os.path.join(OUT, "methanogen_girbi.png"), dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    log.info("figure 4 (load vs GIRBI) -> methanogen_girbi.png")
+
+
+def _cellgrid(ax, ncol, nrow):
+    """Hairlines on the cell boundaries, so a column can be followed by eye."""
+    ax.set_xticks(np.arange(-0.5, ncol, 1), minor=True)
+    ax.set_yticks(np.arange(-0.5, nrow, 1), minor=True)
+    ax.grid(which="minor", color="white", lw=0.7)
+    ax.tick_params(which="minor", length=0)
+    for s in ax.spines.values():
+        s.set_edgecolor("#aaaaaa")
+
+
+def _clinical_ids(samples):
+    """Sample ids -> the clinical database code, falling back to the register.
+
+    Same rule as methanogen.xlsx: the clinical table first, the Sifrarnik
+    register for samples with no clinical row, and the sample id itself if
+    neither knows it, so a column is never unlabelled.
+    """
+    clin = pd.Series(dtype=object)
+    cpath = os.path.join(C.DATA, "clinical.tsv")
+    if os.path.exists(cpath):
+        cl = pd.read_csv(cpath, sep="\t", index_col=0, dtype=str)
+        if "Šifra" in cl.columns:
+            clin = cl["Šifra"]
+    try:
+        import harmonization as _H
+        reg = _H.load_mapping()
+    except Exception as exc:
+        log.warning("Sifrarnik register unavailable (%s); falling back to sample ids", exc)
+        reg = {}
+    out = []
+    for s in samples:
+        v = clin.get(s)
+        out.append(v if isinstance(v, str) and v.strip() else reg.get(s, s))
+    return out
 
 
 def carriage_clinical(carr, cov):

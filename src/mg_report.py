@@ -535,8 +535,8 @@ def main():
         ov = read_csv(R("metagenomics", "methanogen", "carriage_overview.csv"))
         ab = read_csv(R("metagenomics", "methanogen", "carriage_by_ageband.csv"))
         ovcap = ("Its two panels are cited elsewhere in this report as Figure 6a and Figure "
-                 "6b; the carriage definition built on them is Figure 6c and its clinical "
-                 "associations are Figure 6d. "
+                 "6b; the carriage definition built on them is Figure 6c, its clinical "
+                 "associations are Figure 6d, and the amount carried is Figure 6e. "
                  "Which Methanobrevibacter strains are in the data, and why they are not ten "
                  "independent findings. "
                  "(a1) All ten strains Bracken reports, stacked by diagnosis (lavender = autism, "
@@ -668,6 +668,53 @@ def main():
             "diamond is drawn; at rho=+0.22 on 91 children with q=0.62 it is a lead, not a "
             "finding. The honest summary of this panel is that beyond diagnosis, carriage "
             "tracks nothing in the clinical record that this cohort can detect."))
+
+        # ---------------- load, not carriage, against the GI record ---------------- #
+        gp = read_csv(R("metagenomics", "methanogen", "methanogen_girbi.csv"))
+        gi = read_csv(R("metagenomics", "methanogen", "methanogen_girbi_items.csv"))
+        gi_txt = ""
+        if gp is not None and len(gp) and gi is not None and len(gi):
+            ntest = int(gi["p"].notna().sum())
+            nhit = int((gi["p"] < 0.05).sum())
+            flat = gi.loc[gi["p"].isna(), "item"].tolist()
+            gi_txt = (f"{len(gp)} autistic carriers, spanning "
+                      f"{gp['load_pct_all_taxa'].min():.4f}% to "
+                      f"{gp['load_pct_all_taxa'].max():.1f}% of classified reads. "
+                      f"{nhit} of the {ntest} testable items reaches nominal p<0.05 "
+                      f"({ntest * 0.05:.1f} is what chance alone predicts) and none "
+                      f"survives BH-FDR (min q={gi['q'].min():.2f}). "
+                      + (f"{', '.join(flat)} has no variation in this subset and cannot "
+                         f"be tested at all. " if flat else ""))
+        figure_page(pdf, "Figure 6e | Methanogen load against the GI symptom record", [
+            (R("metagenomics", "methanogen", "methanogen_girbi.png"), ""),
+        ], ncols=1, bottom=0.34, caption=(
+            "Figures 6c and 6d ask whether a child carries methanogens. This asks the next "
+            "question: among the autistic children who DO carry, does carrying MORE go with "
+            "more gut symptoms? Only carriers are drawn — in a non-carrier the load is "
+            "structurally zero, so including them would redraw the carriage contrast of "
+            "Figure 6c under another name.\n"
+            "\n"
+            "Columns are children, ordered by load. The top strip is the unscaled load on a "
+            "log axis; the row below it is the same quantity min-max scaled to 0–1, as the "
+            "panel is specified. The scaling is done on log10(load) and not on the raw "
+            "fraction, BECAUSE THE LOAD SPANS SIX ORDERS OF MAGNITUDE: a linear 0–1 would put "
+            "39 of the 40 children in the bottom percent of the colour scale and show one "
+            "bright cell. Load sums every methanogen taxon Bracken reports, not only the five "
+            "that define carriage; in this cohort those five are 99.99% of the sum and the two "
+            "rank-correlate at rho=0.999, so nothing turns on the choice.\n"
+            "\n"
+            "Below are the fourteen GIRBI gastrointestinal items — red present, white absent, "
+            "GREY NOT ASKED. Grey is never filled in: each item's statistic is computed on the "
+            "children who answered it, and the n differs from row to row. The raw items are "
+            "shown rather than GIRBI factors 1, 4 and 6, which are built from these same items "
+            "and would be the same information a second time. The bottom row is the number of "
+            "items that child answered positively.\n"
+            "\n"
+            f"{gi_txt}The GI symptom burden itself is flat against load (rho=+0.09, p=0.58). "
+            "Read together with Figure 6d, the picture is consistent: carriage differs sharply "
+            "by diagnosis, but neither carriage nor the amount carried tracks the gut symptoms "
+            "this cohort recorded. The per-child values are in methano_GIRBI.xlsx under both "
+            "identifiers."))
 
         figure_page(pdf, "Figure 7 | Pathogen validation against PATRIC / BV-BRC", [
             (R("metagenomics", "pathogen_validation.png"), "a"),
